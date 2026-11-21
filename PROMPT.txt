@@ -1,0 +1,48 @@
+Build a full-featured messenger web application from scratch in this repository.
+
+Stack
+- Node.js (current LTS) with Express for the server.
+- SQLite for persistent storage (better-sqlite3), with a schema/migration script and a seed script that creates sample users, chats and messages with made-up data.
+- Socket.IO for real-time delivery.
+- Server-rendered pages with EJS plus vanilla JavaScript and CSS on the client. No front-end framework, no build step.
+- Runs locally with `npm install && npm run seed && npm start`, and also with `docker compose up`.
+
+Users and accounts
+- Register with username, display name, email and password; log in and log out; sessions with express-session stored in SQLite.
+- Profile page: edit display name, bio, status text and avatar (image upload); change password; delete own account.
+- Three site roles: user, moderator and admin. The first seeded account is an admin.
+- Search for other users by username or display name and view their public profile.
+- Contacts: send, accept, decline and cancel contact requests; remove a contact; block and unblock a user (a blocked user cannot message you or add you to groups).
+- Online/offline presence and "last seen".
+
+Chats
+- Direct (one-to-one) chats and group chats.
+- Groups have an owner, group admins and members. The owner and group admins can rename the group, change its description and picture, add and remove members, and promote or demote group admins. Members can leave; the owner can transfer ownership or delete the group.
+- Chat list showing the last message, unread count and time, ordered by recent activity.
+- Messages: send text, reply to a message, edit and delete your own messages, emoji reactions, file and image attachments with download and image preview.
+- Typing indicators, delivered and read receipts, real-time updates for new, edited and deleted messages.
+- Message history with pagination (load older messages on scroll) and search within a chat.
+- Pin messages in a chat; mute a chat.
+
+Two chat encryption modes, chosen when a chat is created and shown clearly in the chat header
+1. Standard mode: the server can read messages. Messages are encrypted at rest in the database with a server-managed key, which allows server-side message search, moderation and multi-device history.
+2. End-to-end mode: messages and attachments are encrypted and decrypted only in the browser with the Web Crypto API. Each user has a key pair generated in the browser; the public key is published to the server and the private key never leaves the client in plain form (store it in IndexedDB, with an option to export/import it as a passphrase-protected backup so the user can use another browser). Group end-to-end chats encrypt each message with a fresh symmetric key that is wrapped for every member's public key. The server stores and relays only ciphertext. Show each contact's key fingerprint so two users can compare it, and warn in the chat when a contact's key changes. Server-side search and moderation are not available in this mode, and that is explained in the UI.
+
+Moderation and administration
+- Any user can report a message (standard chats) or a user, with a reason.
+- Moderators see a report queue, can view the reported message with its context, dismiss a report, delete the message, or suspend a user for a period.
+- Admins have everything moderators have, plus a dashboard with counts (users, chats, messages, reports), user management (list, view, edit, change role, suspend, unsuspend, delete users) and a list of all groups with the ability to delete a group.
+
+Quality
+- Clean project structure (routes, controllers, models/data access, views, public assets, sockets).
+- A README explaining the features, how to run it, the seeded accounts and the architecture.
+- A small automated test suite (Jest + Supertest) covering the main API routes.
+- Responsive, tidy UI that works on desktop and mobile widths.
+
+Git
+- Work on the current branch, v0. Commit in logical steps as you build (project setup, database, accounts, contacts, chats, messages, real-time, encryption modes, moderation, admin, tests, docs), with clear commit messages.
+- End every commit message with this line:
+  Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+- Include this PROMPT.txt in the first commit. Do not add a remote and do not push.
+
+When everything works, run the app and the tests to check it, then report what was built, how to run it, and anything that is not finished.
