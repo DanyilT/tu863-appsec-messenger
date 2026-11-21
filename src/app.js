@@ -29,6 +29,7 @@ function createApp() {
   app.use('/uploads/avatars', express.static(uploads.dirs.avatars, { maxAge: '1h' }));
   app.use(sessionMiddleware);
   app.use(loadUser);
+  app.use((req, res, next) => { res.locals.page = ''; res.locals.suspended = null; next(); });
 
   app.get('/healthz', (req, res) => res.json({ ok: true }));
   app.use('/api/auth', require('./routes/auth'));

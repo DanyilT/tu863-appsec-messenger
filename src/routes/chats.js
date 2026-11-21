@@ -21,12 +21,16 @@ const isStaff = (m) => m.role === 'owner' || m.role === 'admin';
 function needGroup(req) { if (req.chat.type !== 'group') throw bad('Only group chats support this'); }
 function needStaff(req) { needGroup(req); if (!isStaff(req.member)) throw new HttpError(403, 'Only the group owner or admins can do that'); }
 
+function withPresence(c) {
+  if (c.other) c.other = { ...c.other, online: bus.isOnline(c.other.id) };
+  return c;
+}
 function detail(chat, me) {
   const members = chats.members(chat.id).map((m) => ({
     id: m.id, username: m.username, display_name: m.display_name, avatar: m.avatar, status_text: m.status_text, last_seen: m.last_seen,
     role: m.role, online: bus.isOnline(m.id), public_key: m.public_key ? JSON.parse(m.public_key) : null, key_updated_at: m.key_updated_at,
   }));
-  return { ...chats.summary(chat, me), members, receipts: messages.receipts(chat.id) };
+  return { ...withPresence(chats.summary(chat, me)), members, receipts: messages.receipts(chat.id) };
 }
 function pushChat(chatId, ev = 'chat:updated') {
   const chat = chats.get(chatId); if (!chat) return;
@@ -38,7 +42,7 @@ const needKeys = (ids, mode) => {
   if (missing.length) throw bad(`End-to-end encryption is not set up yet for: ${missing.map((u) => u.display_name).join(', ')}`);
 };
 
-router.get('/', (req, res) => res.json({ chats: chats.listForUser(req.user.id) }));
+router.get('/', (req, res) => res.json({ chats: chats.listForUser(req.user.id).map(withPresence) }));
 
 router.post('/', wrap((req, res) => {
   const me = req.user.id;
