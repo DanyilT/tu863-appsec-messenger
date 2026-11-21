@@ -1,0 +1,21 @@
+<%- include('partials/head') %>
+<main class="narrow card" id="profile" data-id="<%= profile.id %>" data-relation="<%= profile.relation %>" data-blocked="<%= profile.blocked_by_me %>" data-name="<%= profile.display_name %>">
+  <div class="profile-head">
+    <span class="avatar xl" data-name="<%= profile.display_name %>" data-avatar="<%= profile.avatar || '' %>"></span>
+    <div>
+      <h1><%= profile.display_name %> <% if (profile.role !== 'user') { %><span class="badge"><%= profile.role %></span><% } %></h1>
+      <p class="muted">@<%= profile.username %> · <%= profile.online ? 'online' : (profile.last_seen ? 'last seen ' + new Date(profile.last_seen).toLocaleString() : 'offline') %></p>
+      <% if (profile.status_text) { %><p>“<%= profile.status_text %>”</p><% } %>
+    </div>
+  </div>
+  <% if (profile.bio) { %><p><%= profile.bio %></p><% } %>
+  <% if (profile.id !== me.id) { %>
+  <div class="row wrap" id="actions"></div>
+  <div id="fp"></div>
+  <% } else { %><p><a href="/profile">Edit your profile</a></p><% } %>
+</main>
+<div id="modal-root"></div>
+<%- include('partials/foot') %>
+<script src="/js/e2e.js"></script>
+<script src="/js/user.js"></script>
+</body></html>

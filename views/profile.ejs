@@ -1,0 +1,38 @@
+<%- include('partials/head') %>
+<main class="wide">
+  <div class="grid2">
+    <section class="card">
+      <h2>Your profile</h2>
+      <div class="profile-head"><span class="avatar xl" id="av"></span>
+        <div class="stack"><input type="file" id="avatar-file" accept="image/png,image/jpeg,image/gif,image/webp"><button class="small" id="avatar-rm" type="button">Remove picture</button></div></div>
+      <form id="prof-form" class="stack">
+        <label>Display name<input name="display_name" required maxlength="50"></label>
+        <label>Status<input name="status_text" maxlength="80" placeholder="What are you up to?"></label>
+        <label>Bio<textarea name="bio" maxlength="300" rows="3"></textarea></label>
+        <p class="muted" id="ident"></p>
+        <button class="primary">Save profile</button>
+      </form>
+    </section>
+    <section class="card">
+      <h2>Change password</h2>
+      <form id="pw-form" class="stack">
+        <label>Current password<input type="password" name="current" required autocomplete="current-password"></label>
+        <label>New password<input type="password" name="password" required minlength="8" autocomplete="new-password"></label>
+        <button class="primary">Change password</button>
+      </form>
+      <h2>Encryption keys</h2>
+      <div id="keys"></div>
+      <h2>Delete account</h2>
+      <form id="del-form" class="stack">
+        <p class="muted">Permanently deletes your account and direct chats. Your messages in groups are kept as “Deleted user”.</p>
+        <label>Confirm password<input type="password" name="password" required autocomplete="current-password"></label>
+        <button class="danger">Delete my account</button>
+      </form>
+    </section>
+  </div>
+</main>
+<div id="modal-root"></div>
+<%- include('partials/foot') %>
+<script src="/js/e2e.js"></script>
+<script src="/js/profile.js"></script>
+</body></html>

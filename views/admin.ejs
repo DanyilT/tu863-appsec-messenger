@@ -1,0 +1,15 @@
+<%- include('partials/head') %>
+<main class="wide">
+  <h1>Administration</h1>
+  <div id="stats" class="stats"></div>
+  <div class="tabs"><button data-tab="users" class="active">Users</button><button data-tab="groups">Groups</button><button data-tab="audit">Audit log</button></div>
+  <section id="tab-users" class="card">
+    <input id="uq" type="search" placeholder="Search users…"><div id="users" class="table-wrap"></div>
+  </section>
+  <section id="tab-groups" class="card" hidden><div id="groups" class="table-wrap"></div></section>
+  <section id="tab-audit" class="card" hidden><div id="audit" class="table-wrap"></div></section>
+</main>
+<div id="modal-root"></div>
+<%- include('partials/foot') %>
+<script src="/js/admin.js"></script>
+</body></html>

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title><%= title %> · Messenger</title>
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="page-<%= page %><%= locals.fullscreen ? ' fullscreen' : '' %>" data-me="<%= me ? me.id : '' %>" data-role="<%= me ? me.role : '' %>">
+<% if (me) { %>
+<header class="topbar">
+  <a class="brand" href="/">💬 Messenger</a>
+  <nav>
+    <a href="/" class="<%= page === 'chat' ? 'active' : '' %>">Messages</a>
+    <a href="/people" class="<%= page === 'people' ? 'active' : '' %>">People</a>
+    <% if (me.role === 'moderator' || me.role === 'admin') { %><a href="/moderation" class="<%= page === 'moderation' ? 'active' : '' %>">Moderation</a><% } %>
+    <% if (me.role === 'admin') { %><a href="/admin" class="<%= page === 'admin' ? 'active' : '' %>">Admin</a><% } %>
+    <a href="/profile" class="<%= page === 'profile' ? 'active' : '' %>"><%= me.display_name %></a>
+    <form method="post" action="/logout" class="inline"><button class="link" type="submit">Sign out</button></form>
+  </nav>
+</header>
+<% } %>
+<div id="toasts" aria-live="polite"></div>

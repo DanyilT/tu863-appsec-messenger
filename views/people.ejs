@@ -1,0 +1,21 @@
+<%- include('partials/head') %>
+<main class="wide">
+  <div class="grid2">
+    <section class="card">
+      <h2>Find people</h2>
+      <input id="q" type="search" placeholder="Search by username or display name" autofocus>
+      <div id="results" class="list"></div>
+    </section>
+    <section class="card">
+      <h2>Requests</h2>
+      <h3>Incoming</h3><div id="incoming" class="list"></div>
+      <h3>Sent</h3><div id="outgoing" class="list"></div>
+      <h2>Contacts</h2><div id="contacts" class="list"></div>
+      <h2>Blocked</h2><div id="blocked" class="list"></div>
+    </section>
+  </div>
+</main>
+<%- include('partials/foot') %>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/js/people.js"></script>
+</body></html>

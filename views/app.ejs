@@ -1,0 +1,22 @@
+<%- include('partials/head') %>
+<div class="app" id="app">
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-head">
+      <input id="chat-filter" type="search" placeholder="Filter chats…" aria-label="Filter chats">
+      <button id="new-chat" class="primary small" title="New chat">＋ New</button>
+    </div>
+    <div id="chat-list" class="chat-list" role="list"></div>
+  </aside>
+  <section class="thread" id="thread">
+    <div class="empty" id="empty">
+      <h2>Welcome 👋</h2><p>Select a chat or start a new one.</p>
+    </div>
+  </section>
+  <aside class="info" id="info" hidden></aside>
+</div>
+<div id="modal-root"></div>
+<%- include('partials/foot') %>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/js/e2e.js"></script>
+<script src="/js/chat.js"></script>
+</body></html>

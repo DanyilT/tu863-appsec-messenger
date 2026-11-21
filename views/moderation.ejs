@@ -1,0 +1,13 @@
+<%- include('partials/head') %>
+<main class="wide">
+  <h1>Moderation queue</h1>
+  <div class="row"><select id="status"><option value="open">Open</option><option value="">All</option><option value="dismissed">Dismissed</option><option value="actioned">Actioned</option></select></div>
+  <div class="grid2">
+    <section class="card"><div id="reports" class="list"></div></section>
+    <section class="card" id="detail"><p class="muted">Select a report to review it.</p></section>
+  </div>
+</main>
+<div id="modal-root"></div>
+<%- include('partials/foot') %>
+<script src="/js/moderation.js"></script>
+</body></html>
