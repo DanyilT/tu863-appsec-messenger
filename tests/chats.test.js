@@ -88,8 +88,8 @@ describe('chats & messages', () => {
     expect(dl.headers['content-disposition']).toMatch(/attachment/);
     expect((await x.agent.get(`/api/attachments/${att.id}`)).status).toBe(404);
     // a fake "image" is not served inline
-    const fake = (await a.agent.post(`/api/chats/${id}/uploads`).attach('files', Buffer.from('<svg onload=alert(1)>'), { filename: 'x.png', contentType: 'image/png' })).body.attachments[0];
-    expect(fake.mime).toBe('application/octet-stream');
+    const fake = await a.agent.post(`/api/chats/${id}/uploads`).attach('files', Buffer.from('<svg onload=alert(1)>'), { filename: 'x.png', contentType: 'image/png' });
+    expect(fake.status).toBe(415); // SEC-05: decided by magic bytes, not by the claimed type or extension
   });
   test('end-to-end chat stores ciphertext only and requires keys', async () => {
     const a = await makeUser('ea'), b = await makeUser('eb');

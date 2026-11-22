@@ -10,7 +10,7 @@
   async function users() {
     const { users } = await api('/api/admin/users?q=' + encodeURIComponent($('#uq').value));
     $('#users').innerHTML = `<table><tr><th>ID</th><th>User</th><th>Email</th><th>Role</th><th>Status</th><th>Joined</th><th></th></tr>${users.map((u) => `<tr data-id="${u.id}"><td>${u.id}</td><td>${esc(u.display_name)} <span class="muted">@${esc(u.username)}</span></td><td>${esc(u.email)}</td>
-      <td><select data-role ${u.id === ME ? 'disabled' : ''}>${['user', 'moderator', 'admin'].map((r) => `<option ${r === u.role ? 'selected' : ''}>${r}</option>`).join('')}</select></td>
+      <td><select data-role ${u.id === ME ? 'disabled' : ''}>${['user', 'moderator', 'admin'].map((r) => `<option ${r === u.role ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></td>
       <td>${u.suspended_until > Date.now() ? `<span class="badge">suspended → ${fmt(u.suspended_until)}</span>` : 'active'}</td><td>${fmt(u.created_at)}</td>
       <td><button class="small" data-a="view">View</button><button class="small" data-a="edit">Edit</button>${u.id === ME ? '' : (u.suspended_until > Date.now() ? '<button class="small" data-a="unsuspend">Unsuspend</button>' : '<button class="small" data-a="suspend">Suspend</button>')}${u.id === ME ? '' : '<button class="small danger" data-a="delete">Delete</button>'}</td></tr>`).join('')}</table>`;
   }
@@ -31,7 +31,7 @@
     try {
       if (a === 'view') {
         const d = await api(`/api/admin/users/${id}`); const u = d.user;
-        const m = modal(`<h2>${esc(u.display_name)} <span class="muted">@${esc(u.username)}</span></h2><p>${esc(u.email)} · ${u.role}</p><p>${esc(u.bio || '')}</p>
+        const m = modal(`<h2>${esc(u.display_name)} <span class="muted">@${esc(u.username)}</span></h2><p>${esc(u.email)} · ${esc(u.role)}</p><p>${esc(u.bio || '')}</p>
           <p>Messages: <b>${d.stats.messages}</b> · Chats: <b>${d.stats.chats}</b> · Reports against: <b>${d.stats.reports_against}</b></p><p>Joined ${fmt(u.created_at)} · Last seen ${fmt(u.last_seen)}</p>
           ${u.suspended_until > Date.now() ? `<p class="alert">Suspended until ${fmt(u.suspended_until)}: ${esc(u.suspend_reason || '')}</p>` : ''}<div class="btns"><button>Close</button></div>`);
         $('button', m.el).onclick = m.close;

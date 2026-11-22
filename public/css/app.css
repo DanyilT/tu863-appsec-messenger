@@ -124,3 +124,15 @@ body.fullscreen{display:flex;flex-direction:column;height:100dvh;overflow:hidden
 
 .check{display:flex;gap:.5em;align-items:flex-start;font-size:.9rem}.check input{width:auto;margin-top:.25em}
 .badge.ok{background:color-mix(in srgb,var(--ok,#2e9e5b) 20%,transparent)}
+
+/* SEC-05: classes replacing former inline styles */
+.pad{padding:1em}.mt{margin-top:.3em}.mt1{margin-top:1em}.center{align-self:center}
+.searchbar{padding:.4em .9em;background:var(--panel);border-bottom:1px solid var(--line)}
+.read{color:var(--brand)}
+.e2e-img{min-width:60px;min-height:40px;cursor:zoom-in}
+.ellipsis{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.attach{cursor:pointer;font-size:1.3rem}
+.pic-label{cursor:pointer;display:inline}
+.clickable{cursor:pointer}.list>div.selected{background:var(--mine)}
+.ctx{background:var(--bg);padding:.6em;border-radius:8px}
+.vbadge{display:inline-block;margin-left:.5em;font-size:.75rem;padding:0 .4em;border-radius:6px}.vbadge.warn{background:color-mix(in srgb,var(--danger) 18%,transparent);color:var(--danger)}

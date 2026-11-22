@@ -5,7 +5,6 @@ const config = require('./config');
 const { SqliteStore } = require('./lib/sessionStore');
 const csrf = require('./middleware/csrf');
 const { loadUser } = require('./middleware/auth');
-const uploads = require('./lib/uploads');
 
 // SEC-02: over HTTPS the cookie is `__Host-sid` (Secure, Path=/, no Domain); browsers refuse the __Host- prefix
 // without Secure, so plain-HTTP development falls back to `sid` (HttpOnly + SameSite=Strict, not Secure).
@@ -23,17 +22,10 @@ function createApp() {
   app.set('views', path.join(config.root, 'views'));
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
-  app.use((req, res, next) => {
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('X-Frame-Options', 'DENY');
-    res.setHeader('Referrer-Policy', 'same-origin');
-    if (isHttps(req)) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-    next();
-  });
+  app.use(require('./middleware/security'));
   app.use(express.json({ limit: '1mb' }));
   app.use(express.urlencoded({ extended: false }));
   app.use(express.static(path.join(config.root, 'public')));
-  app.use('/uploads/avatars', express.static(uploads.dirs.avatars, { maxAge: '1h' }));
   app.use(sessionMiddleware);
   app.use(loadUser);
   app.use(csrf.attach);
@@ -42,6 +34,7 @@ function createApp() {
   app.get('/api/auth/csrf', (req, res) => res.json({ csrf_token: req.session.csrf }));
 
   app.get('/healthz', (req, res) => res.json({ ok: true }));
+  app.use('/avatars', require('./routes/files'));
   app.use('/api/auth', require('./routes/auth'));
   app.use('/api/me', require('./routes/me'));
   app.use('/api/users', require('./routes/users'));

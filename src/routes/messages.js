@@ -7,6 +7,7 @@ const allowBody = require('../middleware/allowBody');
 const { requireAuth } = require('../middleware/auth');
 const { wrap, bad, str, int } = require('../lib/util');
 const uploads = require('../lib/uploads');
+const { sendUserFile } = require('../lib/serve');
 const bus = require('../sockets/bus');
 const { checkSigned } = require('../lib/e2eMessage');
 const path = require('path');
@@ -64,11 +65,8 @@ attachments.use(requireAuth);
 attachments.get('/:id', wrap((req, res) => {
   const { att: a, chat } = policy.attachmentFor(req.user, int(req.params.id));
   policy.enforce('attachment.read', req.user, { att: a, member: true });
+  // inline only for re-encoded raster images in standard chats; everything else (and all e2e ciphertext) is a download
   const inline = chat.mode === 'standard' && uploads.IMAGE_TYPES.includes(a.mime) && req.query.download !== '1';
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Content-Type', chat.mode === 'standard' ? a.mime : 'application/octet-stream');
-  res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(a.filename)}`);
-  res.setHeader('Cache-Control', 'private, max-age=3600');
-  res.sendFile(path.join(uploads.dirs.files, path.basename(a.path)));
+  sendUserFile(res, path.join(uploads.dirs.files, path.basename(a.path)), { mime: chat.mode === 'standard' ? a.mime : 'application/octet-stream', filename: a.filename, inline });
 }));
 module.exports.attachments = attachments;

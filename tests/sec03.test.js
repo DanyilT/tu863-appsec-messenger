@@ -37,7 +37,7 @@ const ROUTES = [
   ['post', `/api/chats/${P.chat}/messages`, 'object'],
   ['patch', `/api/messages/${P.msg}`, 'object'], ['delete', `/api/messages/${P.msg}`, 'object'], ['post', `/api/messages/${P.msg}/reactions`, 'object'],
   ['put', `/api/messages/${P.msg}/pin`, 'object'], ['delete', `/api/messages/${P.msg}/pin`, 'object'],
-  ['get', `/api/attachments/${P.att}`, 'object'],
+  ['get', `/api/attachments/${P.att}`, 'object'], ['get', '/avatars/0123456789abcdef0123456789abcdef.webp', 'object'],
   ['post', '/api/reports', 'self'],
   ['get', '/api/moderation/reports', 'staff'], ['get', `/api/moderation/reports/${P.report}`, 'staff'], ['post', `/api/moderation/reports/${P.report}/dismiss`, 'staff'],
   ['post', `/api/moderation/reports/${P.report}/delete-message`, 'staff'], ['post', `/api/moderation/reports/${P.report}/suspend`, 'staff'],

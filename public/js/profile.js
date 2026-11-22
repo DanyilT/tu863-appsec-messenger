@@ -5,7 +5,7 @@
     me = (await api('/api/me')).user;
     form.display_name.value = me.display_name; form.status_text.value = me.status_text; form.bio.value = me.bio;
     $('#ident').textContent = `@${me.username} · ${me.email} · role: ${me.role}`;
-    $('#av').outerHTML = avatarHtml(me.display_name, me.avatar, { cls: 'xl' }).replace('class="avatar', 'id="av" class="avatar');
+    { const n = htmlToNode(avatarHtml(me.display_name, me.avatar, { cls: 'xl' })); n.id = 'av'; $('#av').replaceWith(n); }
     await drawDevices();
     await drawMfa();
     await drawKeys();

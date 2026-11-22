@@ -16,6 +16,14 @@ module.exports = {
   // extra allowed Origins for the Socket.IO handshake (comma separated); same-origin is always allowed
   allowedOrigins: (process.env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean),
   pageSize: 30,
+  // SEC-05 upload limits (per user)
+  uploadFilesPerMinute: parseInt(process.env.UPLOAD_FILES_PER_MINUTE || '20', 10),
+  uploadAvatarsPerHour: parseInt(process.env.UPLOAD_AVATARS_PER_HOUR || '10', 10),
+  uploadQuotaBytes: parseInt(process.env.UPLOAD_QUOTA_BYTES || String(200 * 1024 * 1024), 10),
+  uploadMaxFiles: parseInt(process.env.UPLOAD_MAX_FILES || '500', 10),
+  uploadMaxPending: parseInt(process.env.UPLOAD_MAX_PENDING || '20', 10),
+  maxImagePixels: 40e6,
+  orphanGraceMs: 3600000,
   // SEC-01 login throttling (account lock after 5 failures; IP threshold is higher because NAT shares IPs)
   authAccountLimit: parseInt(process.env.AUTH_ACCOUNT_LIMIT || '5', 10),
   authIpLimit: parseInt(process.env.AUTH_IP_LIMIT || '20', 10),

@@ -3,20 +3,20 @@
   async function loadList() {
     const s = $('#status').value;
     const { reports } = await api('/api/moderation/reports' + (s ? `?status=${s}` : ''));
-    $('#reports').innerHTML = reports.map((r) => `<div data-id="${r.id}" style="cursor:pointer;${selected === r.id ? 'background:var(--mine)' : ''}"><div class="grow"><b>#${r.id}</b> ${r.message_id ? '💬 message' : '👤 user'} · @${esc(r.reported_username || 'deleted')}<div class="hint">${esc(r.reason.slice(0, 80))} · by @${esc(r.reporter_username || '?')} · ${new Date(r.created_at).toLocaleString()}</div></div><span class="badge ${r.status === 'open' ? '' : 'gray'}">${r.status}</span></div>`).join('') || '<p class="muted">No reports.</p>';
+    $('#reports').innerHTML = reports.map((r) => `<div data-id="${r.id}" class="clickable${selected === r.id ? ' selected' : ''}"><div class="grow"><b>#${r.id}</b> ${r.message_id ? '💬 message' : '👤 user'} · @${esc(r.reported_username || 'deleted')}<div class="hint">${esc(r.reason.slice(0, 80))} · by @${esc(r.reporter_username || '?')} · ${new Date(r.created_at).toLocaleString()}</div></div><span class="badge ${r.status === 'open' ? '' : 'gray'}">${esc(r.status)}</span></div>`).join('') || '<p class="muted">No reports.</p>';
   }
   async function show(id) {
     selected = id;
     const d = await api('/api/moderation/reports/' + id);
     const r = d.report, open = r.status === 'open';
     const suspended = d.reported && d.reported.suspended_until > Date.now();
-    $('#detail').innerHTML = `<h2>Report #${r.id} <span class="badge ${open ? '' : 'gray'}">${r.status}</span></h2>
+    $('#detail').innerHTML = `<h2>Report #${r.id} <span class="badge ${open ? '' : 'gray'}">${esc(r.status)}</span></h2>
       <p><b>Reason:</b> ${esc(r.reason)}</p>
       <p>Reported user: ${d.reported ? `<a href="/u/${esc(d.reported.username)}">${esc(d.reported.display_name)} (@${esc(d.reported.username)})</a> ${suspended ? `<span class="badge">suspended until ${new Date(d.reported.suspended_until).toLocaleString()}</span>` : ''}` : 'deleted'}</p>
-      ${r.message_id ? `<h3>Reported message and context</h3><div class="ctx stack" style="background:var(--bg);padding:.6em;border-radius:8px">${d.context.map((m) => `<div class="msg ${m.id === r.message_id ? 'hl' : ''}"><div class="bubble"><div class="who">${esc(m.sender.display_name)}</div><span class="text">${m.deleted ? '<i>deleted</i>' : esc(m.body)}</span><div class="foot">${new Date(m.created_at).toLocaleString()}</div></div></div>`).join('') || '<i>Message no longer available</i>'}</div>
+      ${r.message_id ? `<h3>Reported message and context</h3><div class="ctx stack">${d.context.map((m) => `<div class="msg ${m.id === r.message_id ? 'hl' : ''}"><div class="bubble"><div class="who">${esc(m.sender.display_name)}</div><span class="text">${m.deleted ? '<i>deleted</i>' : esc(m.body)}</span><div class="foot">${new Date(m.created_at).toLocaleString()}</div></div></div>`).join('') || '<i>Message no longer available</i>'}</div>
       ${d.message_deleted && r.snapshot ? `<p class="hint">Snapshot at report time: “${esc(r.snapshot)}”</p>` : ''}` : ''}
       ${r.resolution ? `<p class="hint">Resolution: ${esc(r.resolution)}</p>` : ''}
-      <div class="row wrap" style="margin-top:1em">
+      <div class="row wrap mt1">
         ${open ? '<button data-a="dismiss">Dismiss</button>' : ''}
         ${r.message_id && !d.message_deleted ? '<button class="danger" data-a="delete">Delete message</button>' : ''}
         ${d.reported ? '<button class="danger" data-a="suspend">Suspend user…</button>' : ''}

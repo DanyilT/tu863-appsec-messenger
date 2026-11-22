@@ -20,13 +20,28 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const initials = (n) => (String(n || '?').trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('') || '?').toUpperCase();
+// SEC-05: no inline style attributes (the CSP forbids them). The colour / image travels in a data attribute and is
+// applied through the CSSOM, which a strict style-src allows. Avatars are only served through an authorised route.
 function avatarHtml(name, avatar, { cls = '', online = false, group = false } = {}) {
   const hue = [...String(name || '')].reduce((a, c) => a + c.charCodeAt(0), 0) % 360;
-  const style = avatar ? `background-image:url('/uploads/avatars/${encodeURIComponent(avatar)}')` : `background:hsl(${hue} 55% 42%);color:#fff`;
-  return `<span class="avatar ${cls}${online ? ' on' : ''}" style="${style}" aria-hidden="true">${avatar ? '' : (group ? '👥' : esc(initials(name)))}</span>`;
+  const attr = avatar ? `data-img="${esc(encodeURIComponent(avatar))}"` : `data-hue="${hue}"`;
+  return `<span class="avatar ${cls}${online ? ' on' : ''}" ${attr} aria-hidden="true">${avatar ? '' : (group ? '👥' : esc(initials(name)))}</span>`;
 }
+function applyDynamicStyles(root) {
+  const els = [];
+  if (root.nodeType === 1 && root.matches('[data-hue],[data-img]')) els.push(root);
+  if (root.querySelectorAll) els.push(...root.querySelectorAll('[data-hue],[data-img]'));
+  for (const el of els) {
+    if (el.dataset.hue !== undefined) { el.style.background = `hsl(${Number(el.dataset.hue) || 0} 55% 42%)`; el.style.color = '#fff'; }
+    else if (/^[A-Za-z0-9._%-]+$/.test(el.dataset.img || '')) el.style.backgroundImage = `url("/avatars/${el.dataset.img}")`;
+  }
+}
+new MutationObserver((muts) => { for (const m of muts) for (const n of m.addedNodes) if (n.nodeType === 1) applyDynamicStyles(n); }).observe(document.documentElement, { childList: true, subtree: true });
+document.addEventListener('DOMContentLoaded', () => applyDynamicStyles(document.body));
+// builds a node from markup that was assembled with esc() only
+function htmlToNode(html) { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; }
 function hydrateAvatars() {
-  $$('.avatar[data-name]').forEach((el) => { el.outerHTML = avatarHtml(el.dataset.name, el.dataset.avatar, { cls: el.className.replace('avatar', '').trim() }); });
+  $$('.avatar[data-name]').forEach((el) => { el.replaceWith(htmlToNode(avatarHtml(el.dataset.name, el.dataset.avatar, { cls: el.className.replace('avatar', '').trim() }))); });
 }
 function toast(msg, isErr) {
   const t = document.createElement('div'); t.className = 'toast' + (isErr ? ' err' : ''); t.textContent = msg;

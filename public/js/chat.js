@@ -62,7 +62,7 @@
       return `<div class="chat-item${S.cur && S.cur.id === c.id ? ' active' : ''}" role="listitem" tabindex="0" data-id="${c.id}">
         ${av}<div class="meta"><div class="top"><span class="name">${c.mode === 'e2e' ? '🔒 ' : ''}${esc(chatTitle(c))}</span><span class="time">${c.last_message ? fmtShort(c.last_message.created_at) : ''}</span></div>
         <div class="top"><span class="prev">${esc(previewText(c))}</span>${c.muted ? '<span title="Muted">🔕</span>' : ''}${c.unread ? `<span class="unread${c.muted ? ' muted' : ''}">${c.unread}</span>` : ''}</div></div></div>`;
-    }).join('') : '<p class="muted" style="padding:1em">No chats yet. Use “＋ New” to start one.</p>';
+    }).join('') : '<p class="muted pad">No chats yet. Use “＋ New” to start one.</p>';
   }
 
   // ---------- opening a chat ----------
@@ -162,7 +162,7 @@
         <button class="icon" id="btn-info" title="Chat info" aria-label="Chat info">ⓘ</button></div>
       ${modeBanner()}
       ${S.keyWarn.map((m) => `<div class="warnbar">⚠️ <b>${esc(m.display_name)}'s encryption keys have changed.</b> You cannot send end-to-end messages to them until you review and accept the new key. This can happen if they reset their keys or switched browsers, or if someone is interfering. <button class="small" data-review="${m.id}">Review new key</button></div>`).join('')}
-      <div id="searchbar" hidden class="row" style="padding:.4em .9em;background:var(--panel);border-bottom:1px solid var(--line)"><input id="search-q" type="search" placeholder="Search messages…" aria-label="Search messages"><button class="small" id="search-x">Close</button></div>
+      <div id="searchbar" hidden class="row searchbar"><input id="search-q" type="search" placeholder="Search messages…" aria-label="Search messages"><button class="small" id="search-x">Close</button></div>
       <div id="pinbar" class="pinbar" hidden></div>
       <div class="messages" id="messages" aria-live="polite"></div>
       <div class="typing" id="typing"></div>
@@ -188,7 +188,7 @@
   function status(m) {
     const r = rec();
     if (!r.length) return '✓';
-    if (r.every((x) => x.last_read_id >= m.id)) return '<span style="color:var(--brand)" title="Read">✓✓</span>';
+    if (r.every((x) => x.last_read_id >= m.id)) return '<span class="read" title="Read">✓✓</span>';
     if (r.every((x) => x.last_delivered_id >= m.id)) return '<span title="Delivered">✓✓</span>';
     return '<span title="Sent">✓</span>';
   }
@@ -217,7 +217,7 @@
       if (e2e) { const meta = m._plain && (m._plain.a || []).find((x) => x.id === a.id); if (!meta) return '<span class="att-file">🔒 Encrypted attachment</span>'; name = meta.name; type = meta.type; size = meta.size; iv = meta.iv; hash = meta.h || ''; }
       const isImg = /^image\/(png|jpeg|gif|webp)$/.test(type);
       if (isImg && !e2e) return `<a href="/api/attachments/${a.id}" target="_blank" rel="noopener"><img loading="lazy" src="/api/attachments/${a.id}" alt="${esc(name)}"></a><a class="att-file" href="/api/attachments/${a.id}?download=1">⬇ ${esc(name)} (${fmtSize(size)})</a>`;
-      if (isImg && e2e) return `<img data-e2e-img="${a.id}" data-msg="${m.id}" data-iv="${esc(iv)}" data-h="${esc(hash)}" data-type="${esc(type)}" alt="${esc(name)}" style="min-width:60px;min-height:40px"><a class="att-file" data-e2e-dl="${a.id}" data-msg="${m.id}" data-iv="${esc(iv)}" data-h="${esc(hash)}" data-name="${esc(name)}" data-type="${esc(type)}">⬇ ${esc(name)} (${fmtSize(size)})</a>`;
+      if (isImg && e2e) return `<img data-e2e-img="${a.id}" data-msg="${m.id}" data-iv="${esc(iv)}" data-h="${esc(hash)}" data-type="${esc(type)}" alt="${esc(name)}" class="e2e-img"><a class="att-file" data-e2e-dl="${a.id}" data-msg="${m.id}" data-iv="${esc(iv)}" data-h="${esc(hash)}" data-name="${esc(name)}" data-type="${esc(type)}">⬇ ${esc(name)} (${fmtSize(size)})</a>`;
       if (e2e) return `<a class="att-file" data-e2e-dl="${a.id}" data-msg="${m.id}" data-iv="${esc(iv)}" data-h="${esc(hash)}" data-name="${esc(name)}" data-type="${esc(type)}">📎 ${esc(name)} (${fmtSize(size)})</a>`;
       return `<a class="att-file" href="/api/attachments/${a.id}?download=1">📎 ${esc(name)} (${fmtSize(size)})</a>`;
     }).join('')}</div>`;
@@ -244,7 +244,7 @@
   function renderMessages(mode = 'keep') {
     const box = $('#messages'); if (!box) return;
     const prevH = box.scrollHeight, prevTop = box.scrollTop, atBottom = prevH - prevTop - box.clientHeight < 80;
-    let html = S.hasMore ? '<button class="small" id="older" style="align-self:center">Load older messages</button>' : '<div class="day">Beginning of conversation</div>';
+    let html = S.hasMore ? '<button class="small center" id="older">Load older messages</button>' : '<div class="day">Beginning of conversation</div>';
     let lastDay = '', lastSender = null;
     for (const m of S.msgs) {
       const d = fmtDate(m.created_at);
@@ -279,7 +279,7 @@
     const p = S.pins[0];
     const t = S.cur.mode === 'e2e' ? '🔒 Encrypted message' : (p.body || '📎 Attachment');
     bar.hidden = false; bar.dataset.goto = p.id;
-    bar.innerHTML = `📌 <b>${S.pins.length} pinned</b> <span class="grow" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.slice(0, 100))}</span> <button class="small" id="pins-all">All</button>`;
+    bar.innerHTML = `📌 <b>${S.pins.length} pinned</b> <span class="grow ellipsis">${esc(t.slice(0, 100))}</span> <button class="small" id="pins-all">All</button>`;
   }
   async function loadPins() {
     if (!S.cur) return;
@@ -298,7 +298,7 @@
     if (blocked) { c.innerHTML = '<p class="muted">The other participant is no longer available.</p>'; return; }
     c.innerHTML = `${S.reply ? `<div class="replying"><span>Replying to <b>${esc(S.reply.sender.display_name)}</b></span><button class="link" id="reply-x" aria-label="Cancel reply">✕</button></div>` : ''}
       <div id="pending" class="row wrap">${S.pending.map((f, i) => `<span class="chip">📎 ${esc(f.name)} <button class="link" data-rm="${i}" aria-label="Remove">✕</button></span>`).join('')}</div>
-      <div class="row"><label class="icon" style="cursor:pointer;font-size:1.3rem" title="Attach files">📎<input id="file" type="file" multiple hidden></label>
+      <div class="row"><label class="icon attach" title="Attach files">📎<input id="file" type="file" multiple hidden></label>
       <textarea id="text" rows="1" placeholder="${S.cur.mode === 'e2e' ? 'Write an encrypted message…' : 'Write a message…'}" aria-label="Message"></textarea>
       <button class="primary" id="send">Send</button></div>`;
     const t = $('#text'); t.focus();
@@ -565,7 +565,7 @@
     info.innerHTML = `<div class="row"><h2 class="grow">${c.type === 'group' ? 'Group info' : 'Chat info'}</h2><button class="icon" id="info-x" aria-label="Close">✕</button></div>
       <p><span class="badge ${e2e ? 'e2e' : 'std'}">${e2e ? '🔒 End-to-end' : 'Standard'}</span></p>
       <p class="hint">${e2e ? 'Messages and files are encrypted in your browser with a fresh key per message, wrapped for each member. The server cannot read them, so search and moderation are not available.' : 'Messages are encrypted at rest with a server-managed key. The server can read them, which enables search, moderation and multi-device history.'}</p>
-      ${c.type === 'group' ? `<h3>${esc(c.name)}</h3><p>${esc(c.description || 'No description')}</p>${canManage() ? '<div class="row wrap"><button class="small" id="g-edit">Edit</button><label class="small" style="cursor:pointer;display:inline"><span class="muted">Picture </span><input type="file" id="g-pic" accept="image/*" hidden><span class="react">Upload</span></label></div>' : ''}` : ''}
+      ${c.type === 'group' ? `<h3>${esc(c.name)}</h3><p>${esc(c.description || 'No description')}</p>${canManage() ? '<div class="row wrap"><button class="small" id="g-edit">Edit</button><label class="small pic-label"><span class="muted">Picture </span><input type="file" id="g-pic" accept="image/*" hidden><span class="react">Upload</span></label></div>' : ''}` : ''}
       <h3>${c.type === 'group' ? `Members (${c.members.length})` : 'Participants'}</h3>
       ${c.members.map((m) => `<div class="member" data-uid="${m.id}">${avatarHtml(m.display_name, m.avatar, { cls: 'sm', online: S.online.has(m.id) || m.id === S.me.id })}
         <div class="grow"><a href="/u/${esc(m.username)}">${esc(m.display_name)}</a>${m.id === S.me.id ? ' (you)' : ''} ${m.role !== 'member' ? `<span class="badge gray">${esc(m.role)}</span>` : ''}
@@ -624,7 +624,7 @@
     const m = modal(`<h2>New chat</h2><form class="stack" id="nc">
       <div class="seg"><label><input type="radio" name="type" value="direct" checked> Direct message</label><label><input type="radio" name="type" value="group"> Group</label></div>
       <div id="g-fields" hidden><label>Group name<input name="name" maxlength="60"></label><label>Description<input name="description" maxlength="300"></label></div>
-      <div><b>Encryption</b><div class="seg" style="margin-top:.3em"><label><input type="radio" name="mode" value="standard" checked> <b>Standard</b><br><span class="muted">Server can read messages (encrypted at rest). Search, moderation and multi-device history work.</span></label>
+      <div><b>Encryption</b><div class="seg mt"><label><input type="radio" name="mode" value="standard" checked> <b>Standard</b><br><span class="muted">Server can read messages (encrypted at rest). Search, moderation and multi-device history work.</span></label>
       <label><input type="radio" name="mode" value="e2e"> <b>🔒 End-to-end</b><br><span class="muted">Encrypted in your browser. The server only sees ciphertext. No server search or moderation.</span></label></div></div>
       <label>People<input id="nc-q" type="search" placeholder="Search by name or username…"></label>
       <div class="pick" id="nc-list"></div><p class="error" id="nc-err"></p>
