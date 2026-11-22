@@ -1,5 +1,6 @@
 const users = require('../models/users');
 const sessionStore = require('../lib/sessionStore');
+const policy = require('../policy');
 
 function loadUser(req, res, next) {
   req.user = null;
@@ -18,13 +19,12 @@ function requireAuth(req, res, next) {
   if (wantsJson(req)) return res.status(401).json({ error: 'Not authenticated' });
   res.redirect('/login');
 }
-const requireRole = (...roles) => (req, res, next) => {
+// SEC-03: authorisation is decided by src/policy.js; this only adapts the decision to JSON or HTML responses.
+const requireAction = (action) => (req, res, next) => {
   if (!req.user) return requireAuth(req, res, next);
-  if (!roles.includes(req.user.role)) {
-    if (wantsJson(req)) return res.status(403).json({ error: 'Forbidden' });
-    return res.status(403).render('error', { title: 'Forbidden', message: 'You do not have access to this page.' });
-  }
-  next();
+  const d = policy.decide(action, req.user, {});
+  if (d === true) return next();
+  if (wantsJson(req)) return res.status(d.status).json({ error: d.message });
+  return res.status(d.status).render('error', { title: 'Forbidden', message: d.message });
 };
-module.exports = { loadUser, requireAuth, requireRole, wantsJson,
-  requireStaff: requireRole('moderator', 'admin'), requireAdmin: requireRole('admin') };
+module.exports = { loadUser, requireAuth, requireAction, wantsJson };

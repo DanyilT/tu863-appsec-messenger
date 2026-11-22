@@ -8,7 +8,9 @@ const { reauth, lockedError } = require('../lib/secondFactor');
 const users = require('../models/users');
 const chatsModel = require('../models/chats');
 const { requireAuth } = require('../middleware/auth');
-const { wrap, bad, str } = require('../lib/util');
+const allowBody = require('../middleware/allowBody');
+const policy = require('../policy');
+const { wrap, cb, bad, str } = require('../lib/util');
 const uploads = require('../lib/uploads');
 const bus = require('../sockets/bus');
 const sessions = require('../lib/sessions');
@@ -19,7 +21,7 @@ const mine = (u) => ({ ...users.publicView(u), email: u.email, public_key: u.pub
 
 router.get('/', (req, res) => res.json({ user: mine(req.user) }));
 
-router.patch('/', wrap((req, res) => {
+router.patch('/', allowBody('display_name', 'bio', 'status_text'), wrap((req, res) => {
   const f = {};
   if ('display_name' in req.body) { f.display_name = str(req.body.display_name, 50); if (!f.display_name) throw bad('Display name is required'); }
   if ('bio' in req.body) f.bio = str(req.body.bio, 300);
@@ -29,21 +31,23 @@ router.patch('/', wrap((req, res) => {
   res.json({ user: mine(u) });
 }));
 
-router.post('/avatar', (req, res, next) => uploads.avatar.single('avatar')(req, res, (err) => {
+router.post('/avatar', (req, res, next) => uploads.avatar.single('avatar')(req, res, cb(next, async (err) => {
   if (err) return res.status(400).json({ error: err.message });
   if (!req.file) return res.status(400).json({ error: 'No image uploaded' });
+  allowBody.check(req.body, []);
+  const name = await uploads.saveAvatar(req.user.id, req.file);
   uploads.removeFile('avatars', req.user.avatar);
-  const u = users.update(req.user.id, { avatar: req.file.filename });
+  const u = users.update(req.user.id, { avatar: name });
   bus.toUsers(chatsModel.peerIds(u.id), 'user:updated', users.publicView(u));
   res.json({ user: mine(u) });
-}));
+})));
 
-router.delete('/avatar', (req, res) => {
+router.delete('/avatar', allowBody(), (req, res) => {
   uploads.removeFile('avatars', req.user.avatar);
   res.json({ user: mine(users.update(req.user.id, { avatar: null })) });
 });
 
-router.post('/password', wrap(async (req, res) => {
+router.post('/password', allowBody('current', 'password'), wrap(async (req, res) => {
   const u = await reauth(req, { password: req.body.current });
   pwlib.validateNew(req.body.password, { username: u.username, email: u.email });
   users.setPassword(u.id, await pwlib.hash(req.body.password));
@@ -55,14 +59,14 @@ router.post('/password', wrap(async (req, res) => {
 
 // ---- SEC-02: devices (active sessions) ----
 router.get('/sessions', (req, res) => res.json({ sessions: sessions.list(req.user.id, req.sessionID) }));
-router.post('/sessions/revoke-others', (req, res) => res.json({ revoked: sessions.revokeUser(req.user.id, req.sessionID) }));
-router.delete('/sessions/:id', (req, res) => {
+router.post('/sessions/revoke-others', allowBody(), (req, res) => res.json({ revoked: sessions.revokeUser(req.user.id, req.sessionID) }));
+router.delete('/sessions/:id', allowBody(), (req, res) => {
   if (!sessions.revokeOne(req.user.id, String(req.params.id), req.sessionID)) return res.status(404).json({ error: 'Session not found (use sign out for this device)' });
   res.json({ ok: true });
 });
 
 // ---- SEC-01: TOTP multi-factor authentication ----
-router.post('/mfa/setup', wrap(async (req, res) => {
+router.post('/mfa/setup', allowBody('password'), wrap(async (req, res) => {
   const u = await reauth(req, { password: req.body.password });
   if (u.mfa_enabled) throw bad('Two-factor authentication is already enabled');
   const secret = totp.generateSecret();
@@ -71,7 +75,7 @@ router.post('/mfa/setup', wrap(async (req, res) => {
   res.json({ secret, uri, qr: await QRCode.toDataURL(uri, { margin: 1, width: 220 }) });
 }));
 
-router.post('/mfa/enable', wrap(async (req, res) => {
+router.post('/mfa/enable', allowBody('code'), wrap(async (req, res) => {
   const u = users.byId.get(req.user.id);
   const secret = users.mfaSecret(u);
   if (u.mfa_enabled || !secret) throw bad('Start the setup first');
@@ -86,7 +90,7 @@ router.post('/mfa/enable', wrap(async (req, res) => {
   res.json({ ok: true, recovery_codes: codes, csrf_token: req.session.csrf });
 }));
 
-router.post('/mfa/disable', wrap(async (req, res) => {
+router.post('/mfa/disable', allowBody('password', 'code'), wrap(async (req, res) => {
   const u = await reauth(req, { password: req.body.password, code: req.body.code }, { needCode: true });
   if (!u.mfa_enabled) throw bad('Two-factor authentication is not enabled');
   users.clearMfa(u.id); recovery.clear(u.id);
@@ -95,7 +99,7 @@ router.post('/mfa/disable', wrap(async (req, res) => {
   res.json({ ok: true, csrf_token: req.session.csrf });
 }));
 
-router.post('/mfa/recovery-codes', wrap(async (req, res) => {
+router.post('/mfa/recovery-codes', allowBody('password', 'code'), wrap(async (req, res) => {
   const u = await reauth(req, { password: req.body.password, code: req.body.code }, { needCode: true });
   if (!u.mfa_enabled) throw bad('Two-factor authentication is not enabled');
   const codes = recovery.regenerate(u.id);
@@ -104,7 +108,7 @@ router.post('/mfa/recovery-codes', wrap(async (req, res) => {
   res.json({ recovery_codes: codes, csrf_token: req.session.csrf });
 }));
 
-router.put('/key', wrap((req, res) => {
+router.put('/key', allowBody('public_key'), wrap((req, res) => {
   const jwk = req.body.public_key;
   if (!jwk || jwk.kty !== 'RSA' || !jwk.n || !jwk.e) throw bad('Invalid public key');
   const clean = JSON.stringify({ kty: 'RSA', n: jwk.n, e: jwk.e, alg: 'RSA-OAEP-256', ext: true, key_ops: ['encrypt', 'wrapKey'] });
@@ -113,7 +117,8 @@ router.put('/key', wrap((req, res) => {
   res.json({ ok: true });
 }));
 
-router.delete('/', wrap(async (req, res) => {
+router.delete('/', allowBody('password'), wrap(async (req, res) => {
+  policy.enforce('account.delete', req.user);
   await reauth(req, { password: req.body.password });
   const owned = require('../db').prepare("SELECT 1 FROM chats WHERE owner_id = ? AND type = 'group' AND (SELECT COUNT(*) FROM chat_members WHERE chat_id = chats.id) > 1").get(req.user.id);
   if (owned) throw bad('Transfer ownership of your groups (or delete them) before deleting your account');

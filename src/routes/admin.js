@@ -4,7 +4,9 @@ const db = require('../db');
 const users = require('../models/users');
 const chats = require('../models/chats');
 const reports = require('../models/reports');
-const { requireAdmin } = require('../middleware/auth');
+const { requireAuth, requireAction } = require('../middleware/auth');
+const policy = require('../policy');
+const allowBody = require('../middleware/allowBody');
 const { wrap, bad, str, int, HttpError, USERNAME_RE, EMAIL_RE } = require('../lib/util');
 const { suspend } = require('./moderation');
 const chatRoutes = require('./chats');
@@ -12,7 +14,7 @@ const uploads = require('../lib/uploads');
 const bus = require('../sockets/bus');
 const sessions = require('../lib/sessions');
 
-router.use(requireAdmin);
+router.use(requireAuth, requireAction('admin.access'));
 
 router.get('/stats', (req, res) => res.json({ stats: reports.stats(), audit: reports.auditList() }));
 
@@ -36,8 +38,9 @@ router.get('/users/:id', wrap((req, res) => {
   res.json({ user: adminView(u), stats });
 }));
 
-router.patch('/users/:id', wrap(async (req, res) => {
+router.patch('/users/:id', allowBody('display_name', 'bio', 'status_text', 'username', 'email', 'password'), wrap(async (req, res) => {
   const u = users.byId.get(int(req.params.id));
+  policy.enforce('user.edit', req.user, { target: u });
   if (!u) throw new HttpError(404, 'User not found');
   const f = {};
   if ('display_name' in req.body) { f.display_name = str(req.body.display_name, 50); if (!f.display_name) throw bad('Display name is required'); }
@@ -58,33 +61,30 @@ router.patch('/users/:id', wrap(async (req, res) => {
   res.json({ user: adminView(out) });
 }));
 
-router.put('/users/:id/role', wrap((req, res) => {
-  const u = users.byId.get(int(req.params.id));
-  if (!u) throw new HttpError(404, 'User not found');
-  if (!['user', 'moderator', 'admin'].includes(req.body.role)) throw bad('Invalid role');
-  if (u.id === req.user.id) throw bad('You cannot change your own role');
+router.put('/users/:id/role', allowBody('role'), wrap((req, res) => {
+  const u = users.byId.get(int(req.params.id)) || null;
+  policy.enforce('user.setRole', req.user, { target: u, role: req.body.role });
   users.update(u.id, { role: req.body.role });
   sessions.revokeUser(u.id); // SEC-02: role change invalidates every session ID of that user (they sign in again)
   reports.audit(req.user.id, 'user.role', `${u.username} -> ${req.body.role}`);
   res.json({ ok: true });
 }));
 
-router.post('/users/:id/suspend', wrap((req, res) => {
+router.post('/users/:id/suspend', allowBody('days', 'reason'), wrap((req, res) => {
   suspend(req.user, int(req.params.id), Number(req.body.days), str(req.body.reason, 200));
   res.json({ ok: true });
 }));
-router.post('/users/:id/unsuspend', wrap((req, res) => {
-  const u = users.byId.get(int(req.params.id));
-  if (!u) throw new HttpError(404, 'User not found');
+router.post('/users/:id/unsuspend', allowBody(), wrap((req, res) => {
+  const u = users.byId.get(int(req.params.id)) || null;
+  policy.enforce('user.unsuspend', req.user, { target: u });
   users.update(u.id, { suspended_until: null, suspend_reason: null });
   reports.audit(req.user.id, 'user.unsuspend', u.username);
   res.json({ ok: true });
 }));
 
-router.delete('/users/:id', wrap((req, res) => {
-  const u = users.byId.get(int(req.params.id));
-  if (!u) throw new HttpError(404, 'User not found');
-  if (u.id === req.user.id) throw bad('Use your profile page to delete your own account');
+router.delete('/users/:id', allowBody(), wrap((req, res) => {
+  const u = users.byId.get(int(req.params.id)) || null;
+  policy.enforce('user.delete', req.user, { target: u });
   const peers = chats.peerIds(u.id);
   for (const c of db.prepare("SELECT * FROM chats WHERE type = 'group' AND owner_id = ?").all(u.id)) {
     const others = chats.memberIds(c.id).filter((id) => id !== u.id);
@@ -98,9 +98,9 @@ router.delete('/users/:id', wrap((req, res) => {
 }));
 
 router.get('/groups', (req, res) => res.json({ groups: chats.allGroups() }));
-router.delete('/groups/:id', wrap((req, res) => {
+router.delete('/groups/:id', allowBody(), wrap((req, res) => {
   const c = chats.get(int(req.params.id));
-  if (!c || c.type !== 'group') throw new HttpError(404, 'Group not found');
+  policy.enforce('group.adminDelete', req.user, { chat: c });
   chatRoutes.deleteChat(c);
   reports.audit(req.user.id, 'group.delete', `${c.name} (#${c.id})`);
   res.json({ ok: true });

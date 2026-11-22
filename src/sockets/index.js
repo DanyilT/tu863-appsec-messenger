@@ -5,6 +5,7 @@ const chats = require('../models/chats');
 const contacts = require('../models/contacts');
 const messages = require('../models/messages');
 const config = require('../config');
+const policy = require('../policy');
 const sessionStore = require('../lib/sessionStore');
 
 /**
@@ -63,19 +64,27 @@ function init(httpServer, sessionMiddleware) {
     bus.online.set(me, n);
     if (n === 1) bus.toUsers(audience(me), 'presence', { user_id: me, online: true });
 
+    // SEC-03: socket events go through the same policy as REST (deny by default; unknown events have no handler)
+    const ctxFor = (data) => {
+      const cid = data && Number.isInteger(data.chatId) ? data.chatId : parseInt(data && data.chatId, 10);
+      const m = policy.membership({ id: me }, Number.isInteger(cid) ? cid : NaN);
+      return m;
+    };
     socket.on('typing', (data) => {
       sessionStore.touchActivity(socket.sid);
-      const cid = data && parseInt(data.chatId, 10);
-      if (!cid || !chats.getMember(cid, me)) return;
-      socket.to(`chat:${cid}`).emit('typing', { chat_id: cid, user_id: me, typing: !!data.typing });
+      const actor = users.byId.get(me);
+      const m = ctxFor(data);
+      if (!m || !policy.can('chat.typing', actor, m)) return;   // non-members and blocked pairs are silently ignored
+      socket.to(`chat:${m.chat.id}`).emit('typing', { chat_id: m.chat.id, user_id: me, typing: !!data.typing });
     });
 
     socket.on('chat:read', (data) => {
       sessionStore.touchActivity(socket.sid);
-      const cid = data && parseInt(data.chatId, 10);
-      if (!cid || !chats.getMember(cid, me)) return;
-      const r = messages.markRead(cid, me, parseInt(data.upTo, 10) || undefined);
-      bus.toChat(cid, 'receipt', { chat_id: cid, user_id: me, ...r });
+      const actor = users.byId.get(me);
+      const m = ctxFor(data);
+      if (!m || !policy.can('chat.markRead', actor, m)) return;
+      const r = messages.markRead(m.chat.id, me, parseInt(data.upTo, 10) || undefined);
+      bus.toChat(m.chat.id, 'receipt', { chat_id: m.chat.id, user_id: me, ...r });
     });
 
     socket.on('disconnect', () => {
