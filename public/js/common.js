@@ -1,9 +1,13 @@
 /* Shared helpers: API client, escaping, avatars, toasts, modals, time formatting */
+// SEC-02: per-session CSRF token (synchroniser token). Rendered into <meta>, refreshed from every response.
+let csrfToken = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
+const getCsrf = () => csrfToken;
 async function api(url, { method = 'GET', body, form } = {}) {
-  const opt = { method, headers: { Accept: 'application/json' }, credentials: 'same-origin' };
+  const opt = { method, headers: { Accept: 'application/json', 'X-CSRF-Token': csrfToken }, credentials: 'same-origin' };
   if (form) opt.body = form;
   else if (body !== undefined) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
   const res = await fetch(url, opt);
+  const fresh = res.headers.get('X-CSRF-Token'); if (fresh) csrfToken = fresh;
   let data = {};
   try { data = await res.json(); } catch { /* empty */ }
   if (!res.ok) {
@@ -71,3 +75,5 @@ function promptBox(title, label, { value = '', type = 'text', okLabel = 'OK', mu
 }
 function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
 document.addEventListener('DOMContentLoaded', hydrateAvatars);
+// keep the sign-out form's token current (it can change when the session ID rotates)
+document.addEventListener('submit', (e) => { const f = e.target.querySelector && e.target.querySelector('input[name="_csrf"]'); if (f) f.value = csrfToken; }, true);

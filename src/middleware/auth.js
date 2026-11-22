@@ -1,10 +1,11 @@
 const users = require('../models/users');
+const sessionStore = require('../lib/sessionStore');
 
 function loadUser(req, res, next) {
   req.user = null;
   if (req.session && req.session.userId) {
     const u = users.byId.get(req.session.userId);
-    if (u && !users.isSuspended(u)) req.user = u;
+    if (u && !users.isSuspended(u)) { req.user = u; sessionStore.touchActivity(req.sessionID); }
     else if (!u || users.isSuspended(u)) { req.session.userId = null; req.suspended = u || null; }
   }
   res.locals.me = req.user;

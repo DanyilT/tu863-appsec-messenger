@@ -10,6 +10,7 @@ const { suspend } = require('./moderation');
 const chatRoutes = require('./chats');
 const uploads = require('../lib/uploads');
 const bus = require('../sockets/bus');
+const sessions = require('../lib/sessions');
 
 router.use(requireAdmin);
 
@@ -52,7 +53,7 @@ router.patch('/users/:id', wrap(async (req, res) => {
   }
   if (req.body.password) pwlib.validateNew(req.body.password, { username: f.username || u.username, email: f.email || u.email });
   const out = users.update(u.id, f);
-  if (req.body.password) users.setPassword(u.id, await pwlib.hash(req.body.password));
+  if (req.body.password) { users.setPassword(u.id, await pwlib.hash(req.body.password)); sessions.revokeUser(u.id); }
   reports.audit(req.user.id, 'user.edit', `user ${u.username}`);
   res.json({ user: adminView(out) });
 }));
@@ -63,6 +64,7 @@ router.put('/users/:id/role', wrap((req, res) => {
   if (!['user', 'moderator', 'admin'].includes(req.body.role)) throw bad('Invalid role');
   if (u.id === req.user.id) throw bad('You cannot change your own role');
   users.update(u.id, { role: req.body.role });
+  sessions.revokeUser(u.id); // SEC-02: role change invalidates every session ID of that user (they sign in again)
   reports.audit(req.user.id, 'user.role', `${u.username} -> ${req.body.role}`);
   res.json({ ok: true });
 }));
@@ -90,7 +92,7 @@ router.delete('/users/:id', wrap((req, res) => {
     else chatRoutes.deleteChat(c);
   }
   uploads.removeFile('avatars', u.avatar);
-  users.remove(u.id); bus.disconnectUser(u.id); bus.toUsers(peers, 'user:removed', { id: u.id });
+  users.remove(u.id); sessions.revokeUser(u.id); bus.toUsers(peers, 'user:removed', { id: u.id });
   reports.audit(req.user.id, 'user.delete', u.username);
   res.json({ ok: true });
 }));

@@ -11,6 +11,7 @@ const { requireAuth } = require('../middleware/auth');
 const { wrap, bad, str } = require('../lib/util');
 const uploads = require('../lib/uploads');
 const bus = require('../sockets/bus');
+const sessions = require('../lib/sessions');
 
 router.use(requireAuth);
 
@@ -46,8 +47,19 @@ router.post('/password', wrap(async (req, res) => {
   const u = await reauth(req, { password: req.body.current });
   pwlib.validateNew(req.body.password, { username: u.username, email: u.email });
   users.setPassword(u.id, await pwlib.hash(req.body.password));
-  res.json({ ok: true });
+  // SEC-02: every other session is revoked and its sockets cut; this one gets a new ID
+  const revoked = sessions.revokeUser(u.id, req.sessionID);
+  await sessions.rotate(req, res);
+  res.json({ ok: true, revoked_sessions: revoked, csrf_token: req.session.csrf });
 }));
+
+// ---- SEC-02: devices (active sessions) ----
+router.get('/sessions', (req, res) => res.json({ sessions: sessions.list(req.user.id, req.sessionID) }));
+router.post('/sessions/revoke-others', (req, res) => res.json({ revoked: sessions.revokeUser(req.user.id, req.sessionID) }));
+router.delete('/sessions/:id', (req, res) => {
+  if (!sessions.revokeOne(req.user.id, String(req.params.id), req.sessionID)) return res.status(404).json({ error: 'Session not found (use sign out for this device)' });
+  res.json({ ok: true });
+});
 
 // ---- SEC-01: TOTP multi-factor authentication ----
 router.post('/mfa/setup', wrap(async (req, res) => {
@@ -68,20 +80,28 @@ router.post('/mfa/enable', wrap(async (req, res) => {
   const step = totp.verify(secret, req.body.code);
   if (step === null || !users.consumeTotpStep(u.id, step)) { throttle.fail(keys); throw bad('That code is not valid. Check the time on your phone and try again.'); }
   users.enableMfa(u.id);
-  res.json({ ok: true, recovery_codes: recovery.regenerate(u.id) }); // shown once; only hashes are stored
+  const codes = recovery.regenerate(u.id); // shown once; only hashes are stored
+  sessions.revokeUser(u.id, req.sessionID); // MFA change: sign out every other device
+  await sessions.rotate(req, res);
+  res.json({ ok: true, recovery_codes: codes, csrf_token: req.session.csrf });
 }));
 
 router.post('/mfa/disable', wrap(async (req, res) => {
   const u = await reauth(req, { password: req.body.password, code: req.body.code }, { needCode: true });
   if (!u.mfa_enabled) throw bad('Two-factor authentication is not enabled');
   users.clearMfa(u.id); recovery.clear(u.id);
-  res.json({ ok: true });
+  sessions.revokeUser(u.id, req.sessionID);
+  await sessions.rotate(req, res);
+  res.json({ ok: true, csrf_token: req.session.csrf });
 }));
 
 router.post('/mfa/recovery-codes', wrap(async (req, res) => {
   const u = await reauth(req, { password: req.body.password, code: req.body.code }, { needCode: true });
   if (!u.mfa_enabled) throw bad('Two-factor authentication is not enabled');
-  res.json({ recovery_codes: recovery.regenerate(u.id) });
+  const codes = recovery.regenerate(u.id);
+  sessions.revokeUser(u.id, req.sessionID);
+  await sessions.rotate(req, res);
+  res.json({ recovery_codes: codes, csrf_token: req.session.csrf });
 }));
 
 router.put('/key', wrap((req, res) => {
@@ -102,7 +122,7 @@ router.delete('/', wrap(async (req, res) => {
   require('../db').prepare("DELETE FROM chats WHERE type = 'group' AND owner_id = ?").run(id);
   const peers = chatsModel.peerIds(id);
   users.remove(id);
-  bus.disconnectUser(id);
+  sessions.revokeUser(id);
   bus.toUsers(peers, 'user:removed', { id });
   req.session.destroy(() => { res.clearCookie('sid'); res.json({ ok: true }); });
 }));

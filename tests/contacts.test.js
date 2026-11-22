@@ -1,4 +1,4 @@
-const { makeUser } = require('./helpers');
+const { makeUser, newAgent } = require('./helpers');
 
 describe('contacts & blocking', () => {
   test('request, accept, list, remove', async () => {

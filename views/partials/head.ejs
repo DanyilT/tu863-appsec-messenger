@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="csrf-token" content="<%= locals.csrfToken || '' %>">
 <title><%= title %> · Messenger</title>
 <link rel="stylesheet" href="/css/app.css">
 </head>
@@ -16,7 +17,7 @@
     <% if (me.role === 'moderator' || me.role === 'admin') { %><a href="/moderation" class="<%= page === 'moderation' ? 'active' : '' %>">Moderation</a><% } %>
     <% if (me.role === 'admin') { %><a href="/admin" class="<%= page === 'admin' ? 'active' : '' %>">Admin</a><% } %>
     <a href="/profile" class="<%= page === 'profile' ? 'active' : '' %>"><%= me.display_name %></a>
-    <form method="post" action="/logout" class="inline"><button class="link" type="submit">Sign out</button></form>
+    <form method="post" action="/logout" class="inline"><input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>"><button class="link" type="submit">Sign out</button></form>
   </nav>
 </header>
 <% } %>

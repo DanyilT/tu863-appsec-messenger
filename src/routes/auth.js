@@ -5,15 +5,14 @@ const throttle = require('../lib/throttle');
 const { checkSecondFactor, lockedError } = require('../lib/secondFactor');
 const { wrap, bad, str, USERNAME_RE, EMAIL_RE } = require('../lib/util');
 const bus = require('../sockets/bus');
+const sessions = require('../lib/sessions');
 
 const PENDING_MS = 5 * 60000;
-const regenerate = (req) => new Promise((resolve, reject) => req.session.regenerate((e) => (e ? reject(e) : resolve())));
 const GENERIC = 'Invalid username or password';
 
-async function startSession(req, userId) {
-  await regenerate(req);
-  req.session.userId = userId;
-}
+// SEC-02: a fresh session ID (and CSRF token) on registration, login and MFA completion
+const startSession = (req, res, userId) => sessions.start(req, res, userId);
+const csrf = (req) => ({ csrf_token: req.session.csrf });
 
 router.post('/register', wrap(async (req, res) => {
   const username = str(req.body.username, 24), display = str(req.body.display_name, 50) || username;
@@ -25,8 +24,8 @@ router.post('/register', wrap(async (req, res) => {
   if (users.byEmail.get(email)) throw bad('That email is already registered');
   const first = users.count.get().c === 0;
   const u = users.create({ username, display_name: display, email, password_hash: await password.hash(pw), role: first ? 'admin' : 'user' });
-  await startSession(req, u.id);
-  res.status(201).json({ user: users.publicView(u) });
+  await startSession(req, res, u.id);
+  res.status(201).json({ user: users.publicView(u), ...csrf(req) });
 }));
 
 router.post('/login', wrap(async (req, res) => {
@@ -49,13 +48,14 @@ router.post('/login', wrap(async (req, res) => {
   if (u.mfa_enabled) {
     // Step 1 done. The session is "pending MFA": it carries no userId, so no API (except /api/auth/mfa) accepts it.
     // Account failure counters are NOT cleared here, otherwise a password-holder could reset the MFA brute-force limit.
-    await regenerate(req);
+    await sessions.regenerate(req);
+    sessions.init(req, res);
     req.session.pendingMfa = { userId: u.id, at: Date.now() };
-    return res.json({ mfa_required: true });
+    return res.json({ mfa_required: true, ...csrf(req) });
   }
   throttle.succeed(keys[0][1]);
-  await startSession(req, u.id);
-  res.json({ user: users.publicView(u) });
+  await startSession(req, res, u.id);
+  res.json({ user: users.publicView(u), ...csrf(req) });
 }));
 
 router.post('/mfa', wrap(async (req, res) => {
@@ -70,15 +70,16 @@ router.post('/mfa', wrap(async (req, res) => {
   if (!checkSecondFactor(u, code)) { throttle.fail(keys); return res.status(401).json({ error: 'Invalid authentication code' }); }
   if (users.isSuspended(u)) return res.status(403).json({ error: 'Account suspended' });
   throttle.succeed(keys[0][1]);
-  await startSession(req, u.id);
-  res.json({ user: users.publicView(u) });
+  await startSession(req, res, u.id);
+  res.json({ user: users.publicView(u), ...csrf(req) });
 }));
 
 function logout(req, res) {
-  const uid = req.session.userId;
+  const sid = req.sessionID;
   req.session.destroy(() => {
-    if (uid) bus.disconnectUser(uid);
-    res.clearCookie('sid');
+    bus.disconnectSession(sid); // only this device's sockets
+    const secure = require('../lib/http').isHttps(req);
+    res.clearCookie(secure ? '__Host-sid' : 'sid', { path: '/', httpOnly: true, sameSite: 'strict', secure });
     if (req.accepts(['json', 'html']) === 'json') return res.json({ ok: true });
     res.redirect('/login');
   });

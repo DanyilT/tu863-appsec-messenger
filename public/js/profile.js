@@ -6,6 +6,7 @@
     form.display_name.value = me.display_name; form.status_text.value = me.status_text; form.bio.value = me.bio;
     $('#ident').textContent = `@${me.username} · ${me.email} · role: ${me.role}`;
     $('#av').outerHTML = avatarHtml(me.display_name, me.avatar, { cls: 'xl' }).replace('class="avatar', 'id="av" class="avatar');
+    await drawDevices();
     await drawMfa();
     await drawKeys();
   }
@@ -27,6 +28,37 @@
     if (!(await confirmBox('Delete your account permanently? This cannot be undone.', 'Delete account'))) return;
     try { await api('/api/me', { method: 'DELETE', body: { password: e.target.password.value } }); location.href = '/login'; } catch (err) { fail(err); }
   });
+
+  // ---- SEC-02: devices ----
+  function deviceName(ua) {
+    const u = String(ua || '');
+    const br = /Edg\//.test(u) ? 'Edge' : /Chrome\//.test(u) ? 'Chrome' : /Firefox\//.test(u) ? 'Firefox' : /Safari\//.test(u) ? 'Safari' : 'Unknown browser';
+    const os = /Windows/.test(u) ? 'Windows' : /Android/.test(u) ? 'Android' : /iPhone|iPad/.test(u) ? 'iOS' : /Mac OS/.test(u) ? 'macOS' : /Linux/.test(u) ? 'Linux' : '';
+    return os ? `${br} on ${os}` : br;
+  }
+  async function drawDevices() {
+    const { sessions } = await api('/api/me/sessions');
+    const box = $('#devices'); box.textContent = '';
+    for (const s of sessions) {
+      const row = document.createElement('div');
+      const info = document.createElement('div'); info.className = 'grow';
+      const b = document.createElement('b'); b.textContent = deviceName(s.user_agent) + (s.current ? ' (this device)' : '');
+      const meta = document.createElement('div'); meta.className = 'hint';
+      meta.textContent = `IP ${s.ip || '?'} · signed in ${new Date(s.created_at).toLocaleString()} · last active ${new Date(s.last_seen).toLocaleString()}`;
+      const ua = document.createElement('div'); ua.className = 'hint'; ua.textContent = s.user_agent || '';
+      info.append(b, meta, ua); row.append(info);
+      if (!s.current) {
+        const btn = document.createElement('button'); btn.className = 'small'; btn.textContent = 'Revoke';
+        btn.onclick = () => api(`/api/me/sessions/${s.id}`, { method: 'DELETE' }).then(drawDevices).catch(fail);
+        row.append(btn);
+      }
+      box.append(row);
+    }
+  }
+  $('#revoke-others').onclick = async () => {
+    if (!(await confirmBox('Sign out of every other device?', 'Sign out others'))) return;
+    try { const r = await api('/api/me/sessions/revoke-others', { method: 'POST' }); toast(`Signed out ${r.revoked} other session(s)`); drawDevices(); } catch (err) { fail(err); }
+  };
 
   // ---- SEC-01: two-factor authentication ----
   function showRecoveryCodes(codes) {

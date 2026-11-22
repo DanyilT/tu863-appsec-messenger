@@ -1,6 +1,6 @@
 // SEC-01: Argon2id, password policy, TOTP MFA, recovery codes, persistent lock-out
 const bcrypt = require('bcryptjs');
-const { app, request, makeUser, PASSWORD } = require('./helpers');
+const { app, request, makeUser, PASSWORD, newAgent } = require('./helpers');
 const db = require('../src/db');
 const totp = require('../src/lib/totp');
 const users = require('../src/models/users');
@@ -30,15 +30,15 @@ describe('SEC-01 password hashing and policy', () => {
     const u = await makeUser('legacy');
     db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(bcrypt.hashSync(PASSWORD, 4), u.id);
     expect(users.byId.get(u.id).password_hash).toMatch(/^\$2/);
-    expect((await login(request.agent(app), u.username, 'wrong-password-xx')).status).toBe(401);
+    expect((await login((await newAgent()), u.username, 'wrong-password-xx')).status).toBe(401);
     expect(users.byId.get(u.id).password_hash).toMatch(/^\$2/); // failed login does not rehash
-    expect((await login(request.agent(app), u.username)).status).toBe(200);
+    expect((await login((await newAgent()), u.username)).status).toBe(200);
     expect(users.byId.get(u.id).password_hash).toMatch(/^\$argon2id\$/);
-    expect((await login(request.agent(app), u.username)).status).toBe(200);
+    expect((await login((await newAgent()), u.username)).status).toBe(200);
   });
   test('passwords under 12 characters or on the common list are rejected (register and change)', async () => {
     const base = { username: 'policyuser', display_name: 'P', email: 'policy@t.test' };
-    const reg = (password, extra = {}) => request(app).post('/api/auth/register').send({ ...base, password, ...extra });
+    const reg = async (password, extra = {}) => (await newAgent()).post('/api/auth/register').send({ ...base, password, ...extra });
     expect((await reg('Short1!')).status).toBe(400);
     expect((await reg('elevenchars')).body.error).toMatch(/12/);
     for (const common of ['password1234', 'Password123456', 'qwertyuiop12', 'iloveyou12345', 'p@ssw0rd2024!']) {
@@ -84,7 +84,7 @@ describe('SEC-01 TOTP, recovery codes and two-step login', () => {
   test('login with MFA is two-step: the pending session cannot use any other API', async () => {
     const u = await makeUser('twostep');
     const { secret } = await enableMfa(u);
-    const a = request.agent(app);
+    const a = (await newAgent());
     const first = await login(a, u.username);
     expect(first.status).toBe(200);
     expect(first.body.mfa_required).toBe(true);
@@ -95,26 +95,26 @@ describe('SEC-01 TOTP, recovery codes and two-step login', () => {
     expect(ok.status).toBe(200);
     expect((await a.get('/api/me')).status).toBe(200);
     // no pending session without having passed step 1
-    expect((await request.agent(app).post('/api/auth/mfa').send({ code: totp.code(secret) })).status).toBe(401);
+    expect((await (await newAgent()).post('/api/auth/mfa').send({ code: totp.code(secret) })).status).toBe(401);
   });
   test('a TOTP code is accepted only once (no replay inside its window)', async () => {
     const u = await makeUser('replay');
     const { secret, step } = await enableMfa(u);
     const code = totp.code(secret, step + 1);
-    const a = request.agent(app); await login(a, u.username);
+    const a = (await newAgent()); await login(a, u.username);
     expect((await a.post('/api/auth/mfa').send({ code })).status).toBe(200);
-    const b = request.agent(app); await login(b, u.username);
+    const b = (await newAgent()); await login(b, u.username);
     expect((await b.post('/api/auth/mfa').send({ code })).status).toBe(401);
     // the code used while enabling MFA is burned as well
-    const c = request.agent(app); await login(c, u.username);
+    const c = (await newAgent()); await login(c, u.username);
     expect((await c.post('/api/auth/mfa').send({ code: totp.code(secret, step) })).status).toBe(401);
   });
   test('recovery codes work once each', async () => {
     const u = await makeUser('recov');
     const { codes } = await enableMfa(u);
-    const a = request.agent(app); await login(a, u.username);
+    const a = (await newAgent()); await login(a, u.username);
     expect((await a.post('/api/auth/mfa').send({ code: codes[0] })).status).toBe(200);
-    const b = request.agent(app); await login(b, u.username);
+    const b = (await newAgent()); await login(b, u.username);
     expect((await b.post('/api/auth/mfa').send({ code: codes[0] })).status).toBe(401);
     expect((await b.post('/api/auth/mfa').send({ code: codes[1].toLowerCase() })).status).toBe(200);
     expect((await a.get('/api/me')).body.user.recovery_codes_remaining).toBe(8);
@@ -127,7 +127,7 @@ describe('SEC-01 TOTP, recovery codes and two-step login', () => {
     expect((await u.agent.post('/api/me/mfa/disable').send({ password: u.password, code: totp.code(secret, step + 1) })).status).toBe(200);
     expect(users.byId.get(u.id).mfa_enabled).toBe(0);
     expect(db.prepare('SELECT COUNT(*) c FROM recovery_codes WHERE user_id = ?').get(u.id).c).toBe(0);
-    const a = request.agent(app);
+    const a = (await newAgent());
     expect((await login(a, u.username)).body.user).toBeTruthy();
   });
 });
@@ -137,10 +137,10 @@ describe('SEC-01 persistent lock-out', () => {
 
   test('5 failures lock the account, even for the correct password; counters are in the database', async () => {
     const u = await makeUser('lock');
-    for (let i = 0; i < 4; i++) expect((await login(request.agent(app), u.username, 'bad-bad-bad-bad')).status).toBe(401);
+    for (let i = 0; i < 4; i++) expect((await login((await newAgent()), u.username, 'bad-bad-bad-bad')).status).toBe(401);
     expect(row('account', `u:${u.id}`).failures).toBe(4);
-    expect((await login(request.agent(app), u.username, 'bad-bad-bad-bad')).status).toBe(401); // 5th
-    const locked = await login(request.agent(app), u.username);   // correct password, but locked
+    expect((await login((await newAgent()), u.username, 'bad-bad-bad-bad')).status).toBe(401); // 5th
+    const locked = await login((await newAgent()), u.username);   // correct password, but locked
     expect(locked.status).toBe(429);
     expect(locked.headers['retry-after']).toBeDefined();
     const r = row('account', `u:${u.id}`);
@@ -151,7 +151,7 @@ describe('SEC-01 persistent lock-out', () => {
     expect([0, 1, 2, 3, 4, 5, 6, 7, 20].map(throttle.lockMinutes)).toEqual([1, 2, 4, 8, 16, 32, 60, 60, 60]);
     const u = await makeUser('backoff');
     const key = `u:${u.id}`;
-    const fiveFails = async () => { for (let i = 0; i < 5; i++) await login(request.agent(app), u.username, 'bad-bad-bad-bad'); };
+    const fiveFails = async () => { for (let i = 0; i < 5; i++) await login((await newAgent()), u.username, 'bad-bad-bad-bad'); };
     await fiveFails();
     db.prepare("UPDATE auth_throttle SET locked_until = ? WHERE scope = 'account' AND key = ?").run(Date.now() - 1, key); // lock expires
     await fiveFails();
@@ -166,7 +166,7 @@ describe('SEC-01 persistent lock-out', () => {
     const u = await makeUser('exists');
     const shape = async (name) => {
       const out = [];
-      for (let i = 0; i < 6; i++) { const r = await login(request.agent(app), name, 'bad-bad-bad-bad'); out.push([r.status, r.body.error]); }
+      for (let i = 0; i < 6; i++) { const r = await login((await newAgent()), name, 'bad-bad-bad-bad'); out.push([r.status, r.body.error]); }
       return out;
     };
     const real = await shape(u.username);
@@ -181,12 +181,12 @@ describe('SEC-01 persistent lock-out', () => {
   test('failed MFA codes are counted and lock the account; counters survive a "restart" (they live in SQLite)', async () => {
     const u = await makeUser('mfalock');
     const { secret, step } = await enableMfa(u);
-    const a = request.agent(app); await login(a, u.username);
+    const a = (await newAgent()); await login(a, u.username);
     for (let i = 0; i < 5; i++) expect((await a.post('/api/auth/mfa').send({ code: '000000' })).status).toBe(401);
     expect(row('account', `u:${u.id}`).locked_until).toBeGreaterThan(Date.now());
     const good = await a.post('/api/auth/mfa').send({ code: totp.code(secret, step + 1) });
     expect(good.status).toBe(429);
-    const fresh = request.agent(app);
+    const fresh = (await newAgent());
     expect((await login(fresh, u.username)).status).toBe(429); // password step is locked too
   });
   test('the IP counter locks an IP after too many failures against different accounts', async () => {
@@ -194,18 +194,18 @@ describe('SEC-01 persistent lock-out', () => {
     const old = config.authIpLimit; config.authIpLimit = 3;
     try {
       const ip = '203.0.113.9';
-      const try1 = (n) => request(app).post('/api/auth/login').set('X-Forwarded-For', ip).send({ username: `ghost${n}`, password: 'bad-bad-bad-bad' });
+      const try1 = async (n) => (await newAgent()).post('/api/auth/login').set('X-Forwarded-For', ip).send({ username: `ghost${n}`, password: 'bad-bad-bad-bad' });
       for (let i = 0; i < 3; i++) expect((await try1(i)).status).toBe(401);
       expect((await try1(99)).status).toBe(429);
       expect(row('ip', ip)).toBeTruthy();
       // other IPs unaffected
-      expect((await request(app).post('/api/auth/login').set('X-Forwarded-For', '203.0.113.10').send({ username: 'ghost', password: 'bad-bad-bad-bad' })).status).toBe(401);
+      expect((await (await newAgent()).post('/api/auth/login').set('X-Forwarded-For', '203.0.113.10').send({ username: 'ghost', password: 'bad-bad-bad-bad' })).status).toBe(401);
     } finally { config.authIpLimit = old; }
   });
   test('a successful login clears the account counter', async () => {
     const u = await makeUser('clear');
-    for (let i = 0; i < 3; i++) await login(request.agent(app), u.username, 'bad-bad-bad-bad');
-    expect((await login(request.agent(app), u.username)).status).toBe(200);
+    for (let i = 0; i < 3; i++) await login((await newAgent()), u.username, 'bad-bad-bad-bad');
+    expect((await login((await newAgent()), u.username)).status).toBe(200);
     expect(row('account', `u:${u.id}`)).toBeUndefined();
   });
 });

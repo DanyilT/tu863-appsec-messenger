@@ -11,6 +11,7 @@ db.pragma('foreign_keys = ON');
 const MIGRATIONS = [
   { version: 1, file: 'schema.sql' },
   { version: 2, file: 'schema_v2.sql' }, // SEC-01
+  { version: 3, file: 'schema_v3.sql' }, // SEC-02
 ];
 
 function migrate() {

@@ -8,6 +8,7 @@ const { wrap, bad, str, int, HttpError } = require('../lib/util');
 const uploads = require('../lib/uploads');
 const crypto = require('../lib/crypto');
 const bus = require('../sockets/bus');
+const sessions = require('../lib/sessions');
 
 // Any signed-in user can file a report
 const filing = require('express').Router();
@@ -84,7 +85,7 @@ function suspend(actor, targetId, days, reason) {
   if (rank[t.role] >= rank[actor.role]) throw new HttpError(403, 'You cannot suspend a user with an equal or higher role');
   if (!(days > 0 && days <= 3650)) throw bad('Duration must be 1-3650 days');
   users.update(t.id, { suspended_until: Date.now() + days * 86400000, suspend_reason: reason || null });
-  bus.disconnectUser(t.id);
+  sessions.revokeUser(t.id); // SEC-02: every session of a suspended user is revoked, sockets cut immediately
   reports.audit(actor.id, 'user.suspend', `user ${t.username} for ${days}d: ${reason || ''}`);
   return t;
 }

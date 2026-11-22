@@ -2,14 +2,20 @@ const path = require('path');
 const express = require('express');
 const session = require('express-session');
 const config = require('./config');
-const SqliteStore = require('./lib/sessionStore');
+const { SqliteStore } = require('./lib/sessionStore');
+const csrf = require('./middleware/csrf');
 const { loadUser } = require('./middleware/auth');
 const uploads = require('./lib/uploads');
 
-const sessionMiddleware = session({
-  name: 'sid', secret: config.sessionSecret, resave: false, saveUninitialized: false, store: new SqliteStore(),
-  cookie: { httpOnly: true, sameSite: 'lax', maxAge: config.sessionMaxAgeMs, secure: 'auto' },
+// SEC-02: over HTTPS the cookie is `__Host-sid` (Secure, Path=/, no Domain); browsers refuse the __Host- prefix
+// without Secure, so plain-HTTP development falls back to `sid` (HttpOnly + SameSite=Strict, not Secure).
+const makeSession = (secure) => session({
+  name: secure ? '__Host-sid' : 'sid', secret: config.sessionSecret, resave: false, saveUninitialized: false, store: new SqliteStore(), proxy: true,
+  cookie: { httpOnly: true, sameSite: 'strict', secure, path: '/', maxAge: config.sessionAbsoluteMs },
 });
+const secureSession = makeSession(true), plainSession = makeSession(false);
+const { isHttps } = require('./lib/http');
+const sessionMiddleware = (req, res, next) => (isHttps(req) ? secureSession : plainSession)(req, res, next);
 
 function createApp() {
   const app = express();
@@ -21,6 +27,7 @@ function createApp() {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'same-origin');
+    if (isHttps(req)) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     next();
   });
   app.use(express.json({ limit: '1mb' }));
@@ -29,7 +36,10 @@ function createApp() {
   app.use('/uploads/avatars', express.static(uploads.dirs.avatars, { maxAge: '1h' }));
   app.use(sessionMiddleware);
   app.use(loadUser);
+  app.use(csrf.attach);
+  app.use(csrf.protect);
   app.use((req, res, next) => { res.locals.page = ''; res.locals.suspended = null; next(); });
+  app.get('/api/auth/csrf', (req, res) => res.json({ csrf_token: req.session.csrf }));
 
   app.get('/healthz', (req, res) => res.json({ ok: true }));
   app.use('/api/auth', require('./routes/auth'));
@@ -59,4 +69,4 @@ function createApp() {
   });
   return app;
 }
-module.exports = { createApp, sessionMiddleware };
+module.exports = { createApp, sessionMiddleware, isHttps };

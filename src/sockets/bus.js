@@ -12,4 +12,6 @@ module.exports = {
   joinChat(userId, chatId) { if (io) io.in(`u:${userId}`).socketsJoin(`chat:${chatId}`); },
   leaveChat(userId, chatId) { if (io) io.in(`u:${userId}`).socketsLeave(`chat:${chatId}`); },
   disconnectUser(userId) { if (io) io.in(`u:${userId}`).disconnectSockets(true); },
+  disconnectUserExcept(userId, sid) { if (io) io.in(`u:${userId}`).except(`s:${sid}`).disconnectSockets(true); },
+  disconnectSession(sid) { if (io) io.in(`s:${sid}`).disconnectSockets(true); },
 };

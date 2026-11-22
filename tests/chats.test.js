@@ -1,4 +1,4 @@
-const { makeUser, fakeKey } = require('./helpers');
+const { makeUser, fakeKey, newAgent } = require('./helpers');
 
 describe('chats & messages', () => {
   test('direct chat is reused; send, edit, delete, react, pin, search', async () => {
