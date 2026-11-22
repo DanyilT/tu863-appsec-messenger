@@ -99,7 +99,7 @@ const E2EUI = (() => {
         const changed = st.state === 'changed';
         box.innerHTML = `<h2>Verify ${esc(user.display_name)}</h2>
           ${changed ? `<p class="alert">⚠️ <b>${esc(user.display_name)}'s keys changed</b> since you last trusted them. Until you accept the new key, you cannot send end-to-end messages to them. This can happen if they reset their keys or switched browsers, or if someone is interfering.</p>
-            <p class="hint">Previously trusted fingerprint</p><div class="fp">${esc(st.pinned.match(/.{1,4}/g).join(' '))}</div>` : ''}
+            <p class="hint">Previously trusted fingerprint</p><div class="fp">${esc(st.pinned.replace(/\s+/g, '').match(/.{1,4}/g).join(' '))}</div>` : ''}
           <p class="hint">${changed ? 'New' : 'Their'} key fingerprint</p><div class="fp">${esc(theirs || 'no key')}</div>
           <p class="hint">Your key fingerprint</p><div class="fp">${esc(mine || 'no key')}</div>
           <p class="hint">Safety number (identical on both sides if nobody is in the middle)</p><div class="fp">${esc(num || '—')}</div>

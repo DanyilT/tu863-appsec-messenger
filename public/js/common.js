@@ -77,7 +77,7 @@ function modal(html, { onClose } = {}) {
 function confirmBox(message, okLabel = 'Confirm', danger = true) {
   return new Promise((resolve) => {
     const m = modal(`<h2>Please confirm</h2><p>${esc(message)}</p><div class="btns"><button data-x="0">Cancel</button><button class="${danger ? 'danger' : 'primary'}" data-x="1">${esc(okLabel)}</button></div>`, { onClose: () => resolve(false) });
-    $$('[data-x]', m.el).forEach((b) => b.addEventListener('click', () => { const v = b.dataset.x === '1'; m.close(); resolve(v); }));
+    $$('[data-x]', m.el).forEach((b) => b.addEventListener('click', () => { const v = b.dataset.x === '1'; resolve(v); m.close(); })); // resolve first: close() resolves the default
   });
 }
 function promptBox(title, label, { value = '', type = 'text', okLabel = 'OK', multiline = false } = {}) {
@@ -85,7 +85,7 @@ function promptBox(title, label, { value = '', type = 'text', okLabel = 'OK', mu
     const field = multiline ? `<textarea name="v" rows="3">${esc(value)}</textarea>` : `<input name="v" type="${type}" value="${esc(value)}" required>`;
     const m = modal(`<h2>${esc(title)}</h2><form class="stack"><label>${esc(label)}${field}</label><div class="btns"><button type="button" data-x="0">Cancel</button><button class="primary">${esc(okLabel)}</button></div></form>`, { onClose: () => resolve(null) });
     $('[data-x]', m.el).addEventListener('click', () => m.close());
-    $('form', m.el).addEventListener('submit', (e) => { e.preventDefault(); const v = e.target.v.value; m.close(); resolve(v); });
+    $('form', m.el).addEventListener('submit', (e) => { e.preventDefault(); const v = e.target.v.value; resolve(v); m.close(); });
   });
 }
 function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
