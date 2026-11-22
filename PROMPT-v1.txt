@@ -1,0 +1,58 @@
+Harden the messenger app with the five security requirements below.
+
+Git
+- Create a new branch v1 from v0 and do all of this work on v1. Leave v0 as it is.
+- Commit this PROMPT-v1.txt first, then commit one requirement at a time (SEC-01 to SEC-05), each with a clear message that names the requirement ID.
+- End every commit message with this line:
+  Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+- Do not add a remote and do not push.
+
+SEC-01 Strong authentication: TOTP MFA, Argon2id and persistent lockout
+As a user, I want my account protected by a second factor and by brute-force limits, so that a stolen or guessed password alone cannot open my chats.
+1. A user can enable TOTP (RFC 6238) from the profile page by scanning a QR code and confirming one code. Disabling it requires the password and a current code.
+2. Ten single-use recovery codes are shown once and stored only as hashes.
+3. Login with MFA on is a two-step flow: after the password the session is "pending MFA" and no API other than the code endpoint works. Each TOTP code is accepted only once (no replay inside its time window).
+4. New passwords are hashed with Argon2id (memory at least 19 MiB, t at least 2). Existing bcrypt hashes are rehashed on the next successful login.
+5. Failed logins and failed MFA codes are counted in the database, per account and per IP. After 5 failures the account is locked with exponential back-off (1, 2, 4, 8 ... minutes, capped at 1 hour). The response looks the same whether or not the username exists.
+6. New passwords must be at least 12 characters and are checked against a bundled local list of common passwords (no third-party service).
+
+SEC-02 Session management: timeouts, revocation and CSRF protection
+As a user, I want my sessions to expire, to be listed and to be revocable, and I want every state-changing request to prove it came from the app, so that a lost device or a malicious site cannot act as me.
+1. Idle timeout of 30 minutes and absolute lifetime of 12 hours, enforced on the server for HTTP and for Socket.IO connections.
+2. The session ID is regenerated on login, on MFA completion and on any role change.
+3. A "Devices" section on the profile page lists the user's active sessions (created, last seen, IP, user agent) and lets the user revoke any one of them or all others.
+4. A password change, an MFA change, an account suspension or a role change revokes every other session of that user and disconnects their sockets immediately.
+5. Every state-changing HTTP request (POST, PUT, PATCH, DELETE) requires a valid per-session CSRF token (synchroniser token or signed double-submit). The Socket.IO handshake checks the Origin header.
+6. Session cookie: __Host- prefix, Secure (when served over HTTPS), HttpOnly, SameSite=Strict.
+
+SEC-03 Authorisation: deny by default for every API route and socket event
+As a user, I want only members with the right role to read, change or manage a chat, and only staff to use moderation and admin functions, so that nobody can reach other people's conversations by changing an ID.
+1. One central policy module decides every action. Routes and socket handlers call it, and anything not explicitly allowed is denied.
+2. Object-level checks on every chat, message, attachment, member, report and user ID. Non-members get 404, so a chat's existence is not revealed.
+3. Group actions follow the chat role: only the owner deletes the group or transfers ownership; the owner and group admins manage members; group admins cannot remove or demote the owner.
+4. Site roles: moderators handle reports but cannot change roles or delete users. The last admin cannot be demoted, suspended or deleted. Nobody can change their own role.
+5. Blocked users cannot message the blocker, add them to a group or send them a contact request, over REST or over socket events.
+6. Request bodies are allow-listed per endpoint, so fields such as role or suspended_until cannot be set through mass assignment.
+7. Moderators never receive end-to-end ciphertext or keys through moderation endpoints.
+
+SEC-04 End-to-end mode: authenticated messages and verified keys
+As a user of an end-to-end chat, I want every message to be provably from its sender and every contact key to be verified, so that neither the server nor another member can forge, replay or read my messages by swapping keys.
+1. Each user has a separate signing key pair (ECDSA P-256) in addition to the encryption key pair. Private keys are non-extractable CryptoKeys wherever the backup design allows it.
+2. Every end-to-end message and attachment is signed over (chat ID, sender ID, message counter or ID, timestamp, ciphertext, wrapped keys). Receivers verify the signature and show a clear "unverified" state, or refuse the message, when verification fails.
+3. Replayed or reordered messages (a repeated counter or ID) are detected and rejected.
+4. Contact keys are pinned on first use. A changed key blocks sending to that contact until the user reviews the new fingerprint (safety number) and accepts it. A "verified" mark is shown once the user has confirmed the fingerprint was compared.
+5. Changing your own public keys (PUT /api/me/key) requires re-authentication (password, plus MFA if enabled). Every key change is logged and announced to the user's contacts.
+6. The key backup requires a passphrase of at least 12 characters and uses PBKDF2 with at least 600,000 iterations (or Argon2id in WebAssembly). The backup format is authenticated (AES-GCM) and versioned.
+
+SEC-05 Secure file uploads and output handling
+As a user, I want uploaded files, avatars and rendered content to be unable to run code in my browser or on the server, so that a malicious upload or message cannot take over my session.
+1. A strict Content-Security-Policy: default-src 'self', no 'unsafe-inline' or 'unsafe-eval', object-src 'none', frame-ancestors 'none', base-uri 'none'. All inline scripts and inline event handlers are removed. HSTS is sent when served over HTTPS.
+2. Everywhere user data reaches the DOM uses textContent or one audited escape function. No raw innerHTML with user data.
+3. Uploads are validated by their magic bytes, not by the client's MIME type or file extension. Images are re-encoded (for example with sharp) to strip metadata and embedded payloads. SVG and HTML are never served inline.
+4. Files, including avatars, are served only through an authorised route, with Content-Disposition, X-Content-Type-Options: nosniff and a sandboxing CSP on the response.
+5. Upload limits are enforced per user (count, size and rate), and orphaned files are cleaned up.
+
+Also
+- Keep every existing feature working, update the seed script and README, and extend the Jest + Supertest suite to cover each requirement.
+- Add SECURITY.md with one section per requirement (SEC-01 to SEC-05) that states how it is implemented, which files and functions do it, and any limitation or criterion you could not fully meet.
+- When done, run the tests and the app, then report per requirement what you implemented and anything left incomplete. Stop all servers and containers before you finish.
