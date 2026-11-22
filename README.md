@@ -9,13 +9,14 @@ A full-featured messenger web app: direct and group chats, real-time delivery, c
 ```bash
 npm install
 npm run seed     # creates the schema (if needed) and sample data
-npm start        # http://localhost:3000
+npm start        # http://localhost:3000 (port busy? PORT=3001 npm start)
 ```
 
 Or with Docker (seeds on first start, data kept in a volume):
 
 ```bash
-docker compose up
+docker compose up --build          # http://localhost:3000
+PORT=3001 docker compose up --build   # use another host port
 ```
 
 Other commands: `npm run migrate` (apply schema only), `node src/db/seed.js --reset` (wipe and re-seed), `npm test`.

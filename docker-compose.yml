@@ -2,7 +2,7 @@ services:
   messenger:
     build: .
     ports:
-      - "3000:3000"
+      - "${PORT:-3000}:3000"
     environment:
       # Change these for anything other than a local demo
       SESSION_SECRET: change-me-in-production
