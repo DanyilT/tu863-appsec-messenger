@@ -36,4 +36,6 @@ function decrypt(blob) {
     return Buffer.concat([d.update(Buffer.from(ct, 'base64')), d.final()]).toString('utf8');
   } catch { return '[unreadable]'; }
 }
-module.exports = { encrypt, decrypt };
+// Keyed hash with a purpose label (recovery codes etc.); derived from the server key, never stored in the DB.
+const hmac = (label, data) => crypto.createHmac('sha256', KEY).update(label + '\0' + data).digest('hex');
+module.exports = { encrypt, decrypt, hmac };

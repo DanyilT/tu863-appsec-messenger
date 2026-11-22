@@ -25,7 +25,7 @@ Environment variables: `PORT` (3000), `DB_PATH`, `UPLOAD_DIR`, `DATA_DIR`, `SESS
 
 ## Seeded accounts
 
-All passwords are `password123`.
+All passwords are `Messenger-Demo-2026`.
 
 | Username | Role |
 |---|---|

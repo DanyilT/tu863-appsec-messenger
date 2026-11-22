@@ -12,4 +12,7 @@ module.exports = {
   maxAvatarSize: 2 * 1024 * 1024,
   sessionMaxAgeMs: 14 * 24 * 3600 * 1000,
   pageSize: 30,
+  // SEC-01 login throttling (account lock after 5 failures; IP threshold is higher because NAT shares IPs)
+  authAccountLimit: parseInt(process.env.AUTH_ACCOUNT_LIMIT || '5', 10),
+  authIpLimit: parseInt(process.env.AUTH_IP_LIMIT || '20', 10),
 };

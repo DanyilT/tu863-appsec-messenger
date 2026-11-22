@@ -9,15 +9,14 @@
     <button class="primary">Sign in</button>
   </form>
   <p>No account? <a href="/register">Create one</a></p>
-  <p class="hint">Demo: <code>alice</code> / <code>password123</code> (after <code>npm run seed</code>)</p>
+  <form id="mfa-form" class="stack" hidden>
+    <p>Enter the 6-digit code from your authenticator app, or one of your recovery codes.</p>
+    <label>Authentication code<input name="code" required autocomplete="one-time-code" inputmode="text" maxlength="32"></label>
+    <p class="error" id="mfa-err" role="alert"></p>
+    <button class="primary">Verify</button>
+  </form>
+  <p class="hint">Demo: <code>alice</code> / <code>Messenger-Demo-2026</code> (after <code>npm run seed</code>)</p>
 </main>
 <%- include('partials/foot') %>
-<script>
-document.getElementById('login-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const f = Object.fromEntries(new FormData(e.target));
-  try { await api('/api/auth/login', { method: 'POST', body: f }); location.href = '/'; }
-  catch (err) { document.getElementById('err').textContent = err.message; }
-});
-</script>
+<script src="/js/login.js"></script>
 </body></html>

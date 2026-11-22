@@ -1,4 +1,4 @@
-const { app, request, makeUser, fakeKey } = require('./helpers');
+const { app, request, makeUser, fakeKey, PASSWORD } = require('./helpers');
 const db = require('../src/db');
 
 async function setup() {
@@ -27,7 +27,7 @@ describe('moderation & admin', () => {
     const after = (await rep.agent.get(`/api/chats/${chat.id}/messages`)).body.messages.find((m) => m.id === msg.id);
     expect(after.deleted).toBe(true);
     expect((await mod.agent.post(`/api/moderation/reports/${r.body.id}/suspend`).send({ days: 3, reason: 'abuse' })).status).toBe(200);
-    expect((await request(app).post('/api/auth/login').send({ username: bad.username, password: 'password123' })).status).toBe(403);
+    expect((await request(app).post('/api/auth/login').send({ username: bad.username, password: PASSWORD })).status).toBe(403);
     expect((await bad.agent.get('/api/me')).status).toBe(401); // existing session is cut off
   });
   test('dismiss a report; user reports; e2e messages cannot be reported', async () => {
@@ -59,7 +59,7 @@ describe('moderation & admin', () => {
     expect((await admin.agent.put(`/api/admin/users/${admin.id}/role`).send({ role: 'user' })).status).toBe(400);
     expect((await admin.agent.post(`/api/admin/users/${bad.id}/suspend`).send({ days: 2 })).status).toBe(200);
     expect((await admin.agent.post(`/api/admin/users/${bad.id}/unsuspend`)).status).toBe(200);
-    expect((await request(app).post('/api/auth/login').send({ username: bad.username, password: 'password123' })).status).toBe(200);
+    expect((await request(app).post('/api/auth/login').send({ username: bad.username, password: PASSWORD })).status).toBe(200);
     expect((await admin.agent.patch(`/api/admin/users/${bad.id}`).send({ display_name: 'Renamed' })).body.user.display_name).toBe('Renamed');
     expect((await admin.agent.get('/api/admin/groups')).body.groups.some((g) => g.id === chat.id)).toBe(true);
     expect((await admin.agent.delete(`/api/admin/groups/${chat.id}`)).status).toBe(200);

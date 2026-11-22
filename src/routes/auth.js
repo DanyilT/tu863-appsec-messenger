@@ -1,51 +1,77 @@
 const router = require('express').Router();
-const bcrypt = require('bcryptjs');
 const users = require('../models/users');
+const password = require('../lib/password');
+const throttle = require('../lib/throttle');
+const { checkSecondFactor, lockedError } = require('../lib/secondFactor');
 const { wrap, bad, str, USERNAME_RE, EMAIL_RE } = require('../lib/util');
 const bus = require('../sockets/bus');
 
-const fails = new Map(); // simple in-memory login throttle
-function throttled(key) {
-  const f = fails.get(key);
-  return f && f.count >= 8 && Date.now() - f.first < 15 * 60000;
-}
-function noteFail(key) {
-  const f = fails.get(key);
-  if (!f || Date.now() - f.first > 15 * 60000) fails.set(key, { count: 1, first: Date.now() }); else f.count++;
+const PENDING_MS = 5 * 60000;
+const regenerate = (req) => new Promise((resolve, reject) => req.session.regenerate((e) => (e ? reject(e) : resolve())));
+const GENERIC = 'Invalid username or password';
+
+async function startSession(req, userId) {
+  await regenerate(req);
+  req.session.userId = userId;
 }
 
-router.post('/register', wrap((req, res) => {
+router.post('/register', wrap(async (req, res) => {
   const username = str(req.body.username, 24), display = str(req.body.display_name, 50) || username;
-  const email = str(req.body.email, 120).toLowerCase(), password = typeof req.body.password === 'string' ? req.body.password : '';
+  const email = str(req.body.email, 120).toLowerCase(), pw = typeof req.body.password === 'string' ? req.body.password : '';
   if (!USERNAME_RE.test(username)) throw bad('Username must be 3-24 characters: letters, digits or underscore');
   if (!EMAIL_RE.test(email)) throw bad('Enter a valid email address');
-  if (password.length < 8) throw bad('Password must be at least 8 characters');
+  password.validateNew(pw, { username, email });
   if (users.byUsername.get(username)) throw bad('That username is taken');
   if (users.byEmail.get(email)) throw bad('That email is already registered');
   const first = users.count.get().c === 0;
-  const u = users.create({ username, display_name: display, email, password_hash: bcrypt.hashSync(password, 10), role: first ? 'admin' : 'user' });
-  req.session.regenerate((err) => {
-    if (err) throw err;
-    req.session.userId = u.id;
-    res.status(201).json({ user: users.publicView(u) });
-  });
+  const u = users.create({ username, display_name: display, email, password_hash: await password.hash(pw), role: first ? 'admin' : 'user' });
+  await startSession(req, u.id);
+  res.status(201).json({ user: users.publicView(u) });
 }));
 
-router.post('/login', wrap((req, res) => {
-  const id = str(req.body.username, 120), password = typeof req.body.password === 'string' ? req.body.password : '';
-  const key = `${req.ip}|${id.toLowerCase()}`;
-  if (throttled(key)) return res.status(429).json({ error: 'Too many attempts. Try again later.' });
-  const u = users.byUsername.get(id) || users.byEmail.get(id);
-  if (!u || !bcrypt.compareSync(password, u.password_hash)) { noteFail(key); return res.status(401).json({ error: 'Invalid username or password' }); }
+router.post('/login', wrap(async (req, res) => {
+  const id = str(req.body.username, 120), pw = typeof req.body.password === 'string' ? req.body.password.slice(0, 1000) : '';
+  const u = (id && (users.byUsername.get(id) || users.byEmail.get(id))) || null;
+  const keys = throttle.keysFor(req, u, id);
+  const lock = throttle.check(keys);
+  if (lock.locked) { res.set('Retry-After', String(lock.retryAfter)); throw lockedError(lock); }
+
+  let ok = false, needsRehash = false;
+  if (u) ({ ok, needsRehash } = await password.verify(u.password_hash, pw));
+  else await password.verifyDummy(pw); // same work whether or not the username exists
+  if (!ok) { throttle.fail(keys); return res.status(401).json({ error: GENERIC }); }
+
   if (users.isSuspended(u)) {
     return res.status(403).json({ error: `Account suspended until ${new Date(u.suspended_until).toLocaleString()}${u.suspend_reason ? ': ' + u.suspend_reason : ''}` });
   }
-  fails.delete(key);
-  req.session.regenerate((err) => {
-    if (err) throw err;
-    req.session.userId = u.id;
-    res.json({ user: users.publicView(u) });
-  });
+  if (needsRehash) users.setPassword(u.id, await password.hash(pw)); // bcrypt -> Argon2id
+
+  if (u.mfa_enabled) {
+    // Step 1 done. The session is "pending MFA": it carries no userId, so no API (except /api/auth/mfa) accepts it.
+    // Account failure counters are NOT cleared here, otherwise a password-holder could reset the MFA brute-force limit.
+    await regenerate(req);
+    req.session.pendingMfa = { userId: u.id, at: Date.now() };
+    return res.json({ mfa_required: true });
+  }
+  throttle.succeed(keys[0][1]);
+  await startSession(req, u.id);
+  res.json({ user: users.publicView(u) });
+}));
+
+router.post('/mfa', wrap(async (req, res) => {
+  const p = req.session.pendingMfa;
+  if (!p || Date.now() - p.at > PENDING_MS) { if (p) delete req.session.pendingMfa; return res.status(401).json({ error: 'Sign in again' }); }
+  const u = users.byId.get(p.userId);
+  if (!u || !u.mfa_enabled) return res.status(401).json({ error: 'Sign in again' });
+  const keys = throttle.keysFor(req, u);
+  const lock = throttle.check(keys);
+  if (lock.locked) { res.set('Retry-After', String(lock.retryAfter)); throw lockedError(lock); }
+  const code = typeof req.body.code === 'string' ? req.body.code : '';
+  if (!checkSecondFactor(u, code)) { throttle.fail(keys); return res.status(401).json({ error: 'Invalid authentication code' }); }
+  if (users.isSuspended(u)) return res.status(403).json({ error: 'Account suspended' });
+  throttle.succeed(keys[0][1]);
+  await startSession(req, u.id);
+  res.json({ user: users.publicView(u) });
 }));
 
 function logout(req, res) {

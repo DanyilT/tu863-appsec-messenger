@@ -1,22 +1,22 @@
 // Creates sample users, chats and messages (made-up data). Safe to re-run: skips when users exist.
 // Use `node src/db/seed.js --reset` to wipe and re-seed.
-const bcrypt = require('bcryptjs');
+const pw = require('../lib/password');
 const db = require('./index');
 const users = require('../models/users');
 const chats = require('../models/chats');
 const messages = require('../models/messages');
 const reports = require('../models/reports');
 
-const PASSWORD = 'password123';
+// Meets the password policy (>= 12 chars, not in the common list). Demo data only.
+const PASSWORD = 'Messenger-Demo-2026';
 
-function seed() {
+async function seed() {
   if (process.argv.includes('--reset')) {
-    for (const t of ['reports', 'audit_log', 'pins', 'reactions', 'attachments', 'messages', 'chat_members', 'chats', 'blocks', 'contacts', 'sessions', 'users']) db.exec(`DELETE FROM ${t}`);
+    for (const t of ['recovery_codes', 'auth_throttle', 'reports', 'audit_log', 'pins', 'reactions', 'attachments', 'messages', 'chat_members', 'chats', 'blocks', 'contacts', 'sessions', 'users']) db.exec(`DELETE FROM ${t}`);
     db.exec("DELETE FROM sqlite_sequence");
   }
   if (users.count.get().c > 0) { console.log('Users already exist; skipping seed (use --reset to wipe).'); return; }
 
-  const hash = bcrypt.hashSync(PASSWORD, 10);
   const def = [
     ['admin', 'Ada Admin', 'admin@example.test', 'admin', 'Keeping the lights on', 'Site administrator. Hello!'],
     ['mod', 'Max Moderator', 'mod@example.test', 'moderator', 'Reviewing reports', 'Community moderator.'],
@@ -29,7 +29,7 @@ function seed() {
   ];
   const U = {};
   for (const [username, display_name, email, role, status, bio] of def) {
-    const u = users.create({ username, display_name, email, password_hash: hash, role });
+    const u = users.create({ username, display_name, email, password_hash: await pw.hash(PASSWORD), role });
     users.update(u.id, { status_text: status, bio, last_seen: Date.now() - Math.floor(Math.random() * 7200000) });
     U[username] = u.id;
   }
@@ -88,4 +88,4 @@ function seed() {
   console.log(`Seeded ${def.length} users. All passwords: ${PASSWORD}`);
   console.log('Accounts: admin (admin), mod (moderator), alice, bob, carol, dave, erin, troll');
 }
-seed();
+seed().catch((e) => { console.error(e); process.exit(1); });

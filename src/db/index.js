@@ -8,7 +8,10 @@ const db = new Database(config.dbPath);
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 
-const MIGRATIONS = [{ version: 1, file: 'schema.sql' }];
+const MIGRATIONS = [
+  { version: 1, file: 'schema.sql' },
+  { version: 2, file: 'schema_v2.sql' }, // SEC-01
+];
 
 function migrate() {
   db.exec('CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at INTEGER)');

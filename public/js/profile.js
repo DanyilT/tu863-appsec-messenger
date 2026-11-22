@@ -6,6 +6,7 @@
     form.display_name.value = me.display_name; form.status_text.value = me.status_text; form.bio.value = me.bio;
     $('#ident').textContent = `@${me.username} · ${me.email} · role: ${me.role}`;
     $('#av').outerHTML = avatarHtml(me.display_name, me.avatar, { cls: 'xl' }).replace('class="avatar', 'id="av" class="avatar');
+    await drawMfa();
     await drawKeys();
   }
   form.addEventListener('submit', async (e) => {
@@ -26,6 +27,59 @@
     if (!(await confirmBox('Delete your account permanently? This cannot be undone.', 'Delete account'))) return;
     try { await api('/api/me', { method: 'DELETE', body: { password: e.target.password.value } }); location.href = '/login'; } catch (err) { fail(err); }
   });
+
+  // ---- SEC-01: two-factor authentication ----
+  function showRecoveryCodes(codes) {
+    const m = modal(`<h2>Recovery codes</h2><p class="alert">Save these codes now. Each works once if you lose your authenticator, and <b>they will not be shown again</b>.</p>
+      <pre class="fp" id="rc">${codes.map(esc).join('\n')}</pre><div class="btns"><button type="button" id="rc-dl">Download</button><button class="primary" id="rc-ok">I saved them</button></div>`);
+    $('#rc-dl', m.el).onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([codes.join('\n') + '\n'], { type: 'text/plain' })); a.download = 'messenger-recovery-codes.txt'; a.click(); };
+    $('#rc-ok', m.el).onclick = m.close;
+  }
+  async function drawMfa() {
+    const box = $('#mfa');
+    if (!me.mfa_enabled) {
+      box.innerHTML = '<p class="muted">Protect your account with a code from an authenticator app (TOTP).</p><button class="primary" id="mfa-on">Enable two-factor authentication</button>';
+      $('#mfa-on').onclick = async () => {
+        const pass = await promptBox('Confirm your password', 'Password', { type: 'password', okLabel: 'Continue' });
+        if (!pass) return;
+        try {
+          const s = await api('/api/me/mfa/setup', { method: 'POST', body: { password: pass } });
+          const m = modal(`<h2>Set up authenticator</h2><p>Scan this QR code with your authenticator app, then enter the 6-digit code to confirm.</p>
+            <div class="row"><img id="qr" alt="QR code for the authenticator app" width="220" height="220"></div>
+            <p class="hint">Cannot scan? Enter this key manually:</p><div class="fp">${esc(s.secret)}</div>
+            <form class="stack"><label>6-digit code<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required></label><p class="error" id="mfa-err"></p>
+            <div class="btns"><button type="button" data-x>Cancel</button><button class="primary">Confirm and enable</button></div></form>`);
+          $('#qr', m.el).src = s.qr;
+          $('[data-x]', m.el).onclick = m.close;
+          $('form', m.el).onsubmit = async (e) => {
+            e.preventDefault();
+            try { const r = await api('/api/me/mfa/enable', { method: 'POST', body: { code: e.target.code.value } }); m.close(); showRecoveryCodes(r.recovery_codes); await load(); }
+            catch (err) { $('#mfa-err', m.el).textContent = err.message; }
+          };
+        } catch (err) { fail(err); }
+      };
+    } else {
+      box.innerHTML = `<p>✅ Enabled. Recovery codes left: <b>${me.recovery_codes_remaining}</b></p>
+        <div class="row wrap"><button id="mfa-regen">New recovery codes…</button><button class="danger" id="mfa-off">Disable…</button></div>`;
+      const ask = (title, ok) => new Promise((resolve) => {
+        const m = modal(`<h2>${esc(title)}</h2><form class="stack"><label>Password<input type="password" name="password" required autocomplete="current-password"></label>
+          <label>Authentication or recovery code<input name="code" required autocomplete="one-time-code"></label><p class="error" id="ask-err"></p>
+          <div class="btns"><button type="button" data-x>Cancel</button><button class="primary">${esc(ok)}</button></div></form>`, { onClose: () => resolve(null) });
+        $('[data-x]', m.el).onclick = m.close;
+        $('form', m.el).onsubmit = (e) => { e.preventDefault(); resolve({ password: e.target.password.value, code: e.target.code.value, m }); };
+      });
+      $('#mfa-off').onclick = async () => {
+        const a = await ask('Disable two-factor authentication', 'Disable'); if (!a) return;
+        try { await api('/api/me/mfa/disable', { method: 'POST', body: { password: a.password, code: a.code } }); a.m.close(); toast('Two-factor authentication disabled'); await load(); }
+        catch (err) { $('#ask-err', a.m.el).textContent = err.message; }
+      };
+      $('#mfa-regen').onclick = async () => {
+        const a = await ask('Generate new recovery codes', 'Generate'); if (!a) return;
+        try { const r = await api('/api/me/mfa/recovery-codes', { method: 'POST', body: { password: a.password, code: a.code } }); a.m.close(); showRecoveryCodes(r.recovery_codes); await load(); }
+        catch (err) { $('#ask-err', a.m.el).textContent = err.message; }
+      };
+    }
+  }
 
   async function drawKeys() {
     const box = $('#keys');

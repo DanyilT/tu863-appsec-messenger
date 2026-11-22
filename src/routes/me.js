@@ -1,5 +1,10 @@
 const router = require('express').Router();
-const bcrypt = require('bcryptjs');
+const QRCode = require('qrcode');
+const pwlib = require('../lib/password');
+const totp = require('../lib/totp');
+const recovery = require('../lib/recovery');
+const throttle = require('../lib/throttle');
+const { reauth, lockedError } = require('../lib/secondFactor');
 const users = require('../models/users');
 const chatsModel = require('../models/chats');
 const { requireAuth } = require('../middleware/auth');
@@ -9,7 +14,7 @@ const bus = require('../sockets/bus');
 
 router.use(requireAuth);
 
-const mine = (u) => ({ ...users.publicView(u), email: u.email, public_key: u.public_key ? JSON.parse(u.public_key) : null });
+const mine = (u) => ({ ...users.publicView(u), email: u.email, public_key: u.public_key ? JSON.parse(u.public_key) : null, mfa_enabled: !!u.mfa_enabled, recovery_codes_remaining: u.mfa_enabled ? recovery.remaining(u.id) : 0 });
 
 router.get('/', (req, res) => res.json({ user: mine(req.user) }));
 
@@ -37,12 +42,46 @@ router.delete('/avatar', (req, res) => {
   res.json({ user: mine(users.update(req.user.id, { avatar: null })) });
 });
 
-router.post('/password', wrap((req, res) => {
-  const { current, password } = req.body;
-  if (typeof password !== 'string' || password.length < 8) throw bad('New password must be at least 8 characters');
-  if (!bcrypt.compareSync(String(current || ''), req.user.password_hash)) throw bad('Current password is incorrect');
-  users.update(req.user.id, { password_hash: bcrypt.hashSync(password, 10) });
+router.post('/password', wrap(async (req, res) => {
+  const u = await reauth(req, { password: req.body.current });
+  pwlib.validateNew(req.body.password, { username: u.username, email: u.email });
+  users.setPassword(u.id, await pwlib.hash(req.body.password));
   res.json({ ok: true });
+}));
+
+// ---- SEC-01: TOTP multi-factor authentication ----
+router.post('/mfa/setup', wrap(async (req, res) => {
+  const u = await reauth(req, { password: req.body.password });
+  if (u.mfa_enabled) throw bad('Two-factor authentication is already enabled');
+  const secret = totp.generateSecret();
+  users.setMfaPending(u.id, secret);
+  const uri = totp.uri(secret, u.username);
+  res.json({ secret, uri, qr: await QRCode.toDataURL(uri, { margin: 1, width: 220 }) });
+}));
+
+router.post('/mfa/enable', wrap(async (req, res) => {
+  const u = users.byId.get(req.user.id);
+  const secret = users.mfaSecret(u);
+  if (u.mfa_enabled || !secret) throw bad('Start the setup first');
+  const keys = throttle.keysFor(req, u);
+  const lock = throttle.check(keys); if (lock.locked) throw lockedError(lock);
+  const step = totp.verify(secret, req.body.code);
+  if (step === null || !users.consumeTotpStep(u.id, step)) { throttle.fail(keys); throw bad('That code is not valid. Check the time on your phone and try again.'); }
+  users.enableMfa(u.id);
+  res.json({ ok: true, recovery_codes: recovery.regenerate(u.id) }); // shown once; only hashes are stored
+}));
+
+router.post('/mfa/disable', wrap(async (req, res) => {
+  const u = await reauth(req, { password: req.body.password, code: req.body.code }, { needCode: true });
+  if (!u.mfa_enabled) throw bad('Two-factor authentication is not enabled');
+  users.clearMfa(u.id); recovery.clear(u.id);
+  res.json({ ok: true });
+}));
+
+router.post('/mfa/recovery-codes', wrap(async (req, res) => {
+  const u = await reauth(req, { password: req.body.password, code: req.body.code }, { needCode: true });
+  if (!u.mfa_enabled) throw bad('Two-factor authentication is not enabled');
+  res.json({ recovery_codes: recovery.regenerate(u.id) });
 }));
 
 router.put('/key', wrap((req, res) => {
@@ -54,8 +93,8 @@ router.put('/key', wrap((req, res) => {
   res.json({ ok: true });
 }));
 
-router.delete('/', wrap((req, res) => {
-  if (!bcrypt.compareSync(String(req.body.password || ''), req.user.password_hash)) throw bad('Password is incorrect');
+router.delete('/', wrap(async (req, res) => {
+  await reauth(req, { password: req.body.password });
   const owned = require('../db').prepare("SELECT 1 FROM chats WHERE owner_id = ? AND type = 'group' AND (SELECT COUNT(*) FROM chat_members WHERE chat_id = chats.id) > 1").get(req.user.id);
   if (owned) throw bad('Transfer ownership of your groups (or delete them) before deleting your account');
   const id = req.user.id;

@@ -53,6 +53,7 @@ function createApp() {
     const status = err.status || (err.code === 'EBADCSRFTOKEN' ? 403 : 500);
     if (status >= 500) console.error(err);
     const message = status >= 500 ? 'Internal server error' : err.message;
+    if (err.retryAfter) res.set('Retry-After', String(err.retryAfter));
     if (req.originalUrl.startsWith('/api/') || req.accepts(['json', 'html']) === 'json') return res.status(status).json({ error: message });
     res.status(status).render('error', { title: 'Error', message });
   });

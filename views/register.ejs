@@ -5,18 +5,13 @@
     <label>Username<input name="username" required pattern="[A-Za-z0-9_]{3,24}" title="3-24 letters, digits or underscores" autocomplete="username"></label>
     <label>Display name<input name="display_name" required maxlength="50"></label>
     <label>Email<input name="email" type="email" required autocomplete="email"></label>
-    <label>Password<input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
+    <label>Password<input name="password" type="password" required minlength="12" autocomplete="new-password"></label>
+    <p class="hint">At least 12 characters. Common passwords are rejected.</p>
     <p class="error" id="err" role="alert"></p>
     <button class="primary">Create account</button>
   </form>
   <p>Already registered? <a href="/login">Sign in</a></p>
 </main>
 <%- include('partials/foot') %>
-<script>
-document.getElementById('reg-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  try { await api('/api/auth/register', { method: 'POST', body: Object.fromEntries(new FormData(e.target)) }); location.href = '/'; }
-  catch (err) { document.getElementById('err').textContent = err.message; }
-});
-</script>
+<script src="/js/register.js"></script>
 </body></html>

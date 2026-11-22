@@ -30,7 +30,7 @@ function search(term, meId, limit = 20) {
 }
 
 function update(id, fields) {
-  const allowed = ['display_name', 'bio', 'status_text', 'avatar', 'password_hash', 'email', 'role', 'username', 'suspended_until', 'suspend_reason', 'last_seen'];
+  const allowed = ['display_name', 'bio', 'status_text', 'avatar', 'email', 'role', 'username', 'suspended_until', 'suspend_reason', 'last_seen'];
   const keys = Object.keys(fields).filter((k) => allowed.includes(k));
   if (!keys.length) return q.byId.get(id);
   db.prepare(`UPDATE users SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`).run(...keys.map((k) => fields[k]), id);
@@ -53,4 +53,20 @@ function remove(id) {
   return chats;
 }
 
-module.exports = { ...q, create, publicView, search, update, setPublicKey, isSuspended, remove, PUBLIC };
+// ---- SEC-01 helpers ----
+const sc = require('../lib/crypto');
+function setPassword(id, hash) {
+  db.prepare('UPDATE users SET password_hash = ?, password_changed_at = ? WHERE id = ?').run(hash, Date.now(), id);
+}
+function setMfaPending(id, secret) {
+  db.prepare('UPDATE users SET mfa_secret = ?, mfa_enabled = 0, mfa_last_step = 0 WHERE id = ?').run(sc.encrypt(secret), id);
+}
+const mfaSecret = (u) => (u && u.mfa_secret ? sc.decrypt(u.mfa_secret) : null);
+function enableMfa(id) { db.prepare('UPDATE users SET mfa_enabled = 1 WHERE id = ?').run(id); }
+function clearMfa(id) { db.prepare('UPDATE users SET mfa_secret = NULL, mfa_enabled = 0, mfa_last_step = 0 WHERE id = ?').run(id); }
+/** Accept a TOTP step only if it is newer than the last accepted one (no replay inside the window). */
+function consumeTotpStep(id, step) {
+  return db.prepare('UPDATE users SET mfa_last_step = ? WHERE id = ? AND mfa_last_step < ?').run(step, id, step).changes === 1;
+}
+
+module.exports = { ...q, setPassword, setMfaPending, mfaSecret, enableMfa, clearMfa, consumeTotpStep, create, publicView, search, update, setPublicKey, isSuspended, remove, PUBLIC };

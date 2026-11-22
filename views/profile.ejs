@@ -17,9 +17,12 @@
       <h2>Change password</h2>
       <form id="pw-form" class="stack">
         <label>Current password<input type="password" name="current" required autocomplete="current-password"></label>
-        <label>New password<input type="password" name="password" required minlength="8" autocomplete="new-password"></label>
+        <label>New password<input type="password" name="password" required minlength="12" autocomplete="new-password"></label>
+        <p class="hint">At least 12 characters; common passwords are rejected.</p>
         <button class="primary">Change password</button>
       </form>
+      <h2>Two-factor authentication</h2>
+      <div id="mfa"></div>
       <h2>Encryption keys</h2>
       <div id="keys"></div>
       <h2>Delete account</h2>

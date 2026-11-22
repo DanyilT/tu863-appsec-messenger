@@ -1,5 +1,5 @@
 const router = require('express').Router();
-const bcrypt = require('bcryptjs');
+const pwlib = require('../lib/password');
 const db = require('../db');
 const users = require('../models/users');
 const chats = require('../models/chats');
@@ -22,7 +22,8 @@ router.get('/users', (req, res) => {
   res.json({ users: rows });
 });
 
-const adminView = (u) => { const { password_hash, ...rest } = u; return rest; };
+const ADMIN_FIELDS = ['id', 'username', 'display_name', 'email', 'bio', 'status_text', 'avatar', 'role', 'suspended_until', 'suspend_reason', 'last_seen', 'created_at', 'mfa_enabled'];
+const adminView = (u) => Object.fromEntries(ADMIN_FIELDS.map((k) => [k, u[k]])); // never expose hashes, MFA secrets or keys
 router.get('/users/:id', wrap((req, res) => {
   const u = users.byId.get(int(req.params.id));
   if (!u) throw new HttpError(404, 'User not found');
@@ -34,7 +35,7 @@ router.get('/users/:id', wrap((req, res) => {
   res.json({ user: adminView(u), stats });
 }));
 
-router.patch('/users/:id', wrap((req, res) => {
+router.patch('/users/:id', wrap(async (req, res) => {
   const u = users.byId.get(int(req.params.id));
   if (!u) throw new HttpError(404, 'User not found');
   const f = {};
@@ -49,8 +50,9 @@ router.patch('/users/:id', wrap((req, res) => {
     f.email = str(req.body.email, 120).toLowerCase(); if (!EMAIL_RE.test(f.email)) throw bad('Invalid email');
     const o = users.byEmail.get(f.email); if (o && o.id !== u.id) throw bad('Email already used');
   }
-  if (req.body.password) { if (String(req.body.password).length < 8) throw bad('Password too short'); f.password_hash = bcrypt.hashSync(req.body.password, 10); }
+  if (req.body.password) pwlib.validateNew(req.body.password, { username: f.username || u.username, email: f.email || u.email });
   const out = users.update(u.id, f);
+  if (req.body.password) users.setPassword(u.id, await pwlib.hash(req.body.password));
   reports.audit(req.user.id, 'user.edit', `user ${u.username}`);
   res.json({ user: adminView(out) });
 }));
