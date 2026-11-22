@@ -29,10 +29,11 @@ function hydrate(rows, chat, me) {
     const deleted = !!m.deleted_at;
     return {
       id: m.id, chat_id: m.chat_id, encrypted: chat.mode === 'e2e',
-      sender: m.sender_id ? { id: m.sender_id, username: m.username, display_name: m.display_name, avatar: m.avatar } : { id: null, display_name: 'Deleted user', username: null, avatar: null },
+      sender: m.sender_id ? { id: m.sender_id, username: m.username, display_name: m.display_name, avatar: m.avatar, sign_key: chat.mode === 'e2e' && m.sign_key ? JSON.parse(m.sign_key) : undefined } : { id: null, display_name: 'Deleted user', username: null, avatar: null },
       body: deleted ? null : dec(chat, m.body),
       reply_to: m.reply_to ? (replies[m.reply_to] || { id: m.reply_to, deleted: true }) : null,
       edited_at: m.edited_at, deleted, created_at: m.created_at,
+      counter: chat.mode === 'e2e' ? m.counter : undefined, signed_at: chat.mode === 'e2e' ? m.signed_at : undefined, sig: chat.mode === 'e2e' && !deleted ? m.sig : undefined,
       reactions: deleted ? [] : Object.values(rs),
       attachments: deleted ? [] : atts.filter((a) => a.message_id === m.id).map(({ message_id, ...a }) => a),
       pinned: pins.has(m.id),
@@ -40,7 +41,7 @@ function hydrate(rows, chat, me) {
   });
 }
 
-const BASE = `SELECT m.*, u.username, u.display_name, u.avatar FROM messages m LEFT JOIN users u ON u.id = m.sender_id`;
+const BASE = `SELECT m.*, u.username, u.display_name, u.avatar, u.sign_key FROM messages m LEFT JOIN users u ON u.id = m.sender_id`;
 
 function getRaw(id) { return db.prepare('SELECT * FROM messages WHERE id = ?').get(id); }
 function getOne(id, chat, me) {
@@ -57,11 +58,11 @@ function list(chat, me, { before, limit = 30 }) {
   return { messages: hydrate(page, chat, me), has_more: hasMore };
 }
 
-function create(chat, senderId, { body, replyTo, attachmentIds = [] }) {
+function create(chat, senderId, { body, replyTo, attachmentIds = [], counter = null, signedAt = null, sig = null }) {
   const now = Date.now();
   const id = db.transaction(() => {
-    const r = db.prepare('INSERT INTO messages (chat_id, sender_id, body, reply_to, created_at) VALUES (?,?,?,?,?)')
-      .run(chat.id, senderId, enc(chat, body || ''), replyTo || null, now);
+    const r = db.prepare('INSERT INTO messages (chat_id, sender_id, body, reply_to, created_at, counter, signed_at, sig) VALUES (?,?,?,?,?,?,?,?)')
+      .run(chat.id, senderId, enc(chat, body || ''), replyTo || null, now, counter, signedAt, sig);
     const upd = db.prepare('UPDATE attachments SET message_id = ? WHERE id = ? AND chat_id = ? AND uploader_id = ? AND message_id IS NULL');
     for (const a of attachmentIds) upd.run(r.lastInsertRowid, a, chat.id, senderId);
     // Sender has implicitly read & delivered their own message
@@ -72,13 +73,16 @@ function create(chat, senderId, { body, replyTo, attachmentIds = [] }) {
   return getOne(id, chat, senderId);
 }
 
-function edit(chat, id, body) {
-  db.prepare('UPDATE messages SET body = ?, edited_at = ? WHERE id = ?').run(enc(chat, body), Date.now(), id);
+function edit(chat, id, body, sign = {}) {
+  db.prepare('UPDATE messages SET body = ?, edited_at = ?, counter = COALESCE(?, counter), signed_at = COALESCE(?, signed_at), sig = COALESCE(?, sig) WHERE id = ?')
+    .run(enc(chat, body), Date.now(), sign.counter ?? null, sign.signedAt ?? null, sign.sig ?? null, id);
 }
+/** Highest counter this sender has used in this chat (deleted messages keep theirs, so counters never repeat). */
+const maxCounter = (chatId, senderId) => db.prepare('SELECT COALESCE(MAX(counter), 0) m FROM messages WHERE chat_id = ? AND sender_id = ?').get(chatId, senderId).m;
 function softDelete(id) {
   const atts = db.prepare('SELECT path FROM attachments WHERE message_id = ?').all(id);
   db.transaction(() => {
-    db.prepare('UPDATE messages SET deleted_at = ?, body = NULL WHERE id = ?').run(Date.now(), id);
+    db.prepare('UPDATE messages SET deleted_at = ?, body = NULL, sig = NULL WHERE id = ?').run(Date.now(), id);
     db.prepare('DELETE FROM attachments WHERE message_id = ?').run(id);
     db.prepare('DELETE FROM reactions WHERE message_id = ?').run(id);
     db.prepare('DELETE FROM pins WHERE message_id = ?').run(id);
@@ -132,4 +136,4 @@ function receipts(chatId) {
   return db.prepare('SELECT user_id, last_read_id, last_delivered_id FROM chat_members WHERE chat_id = ?').all(chatId);
 }
 
-module.exports = { getRaw, getOne, list, create, edit, softDelete, toggleReaction, pin, unpin, pinned, search, around, markRead, markDelivered, receipts, hydrate, dec };
+module.exports = { getRaw, getOne, list, create, edit, maxCounter, softDelete, toggleReaction, pin, unpin, pinned, search, around, markRead, markDelivered, receipts, hydrate, dec };

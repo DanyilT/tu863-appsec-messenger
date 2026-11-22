@@ -1,6 +1,6 @@
 const db = require('../db');
 
-const PUBLIC = 'id, username, display_name, bio, status_text, avatar, role, last_seen, created_at, public_key, key_updated_at';
+const PUBLIC = 'id, username, display_name, bio, status_text, avatar, role, last_seen, created_at, public_key, sign_key, key_updated_at';
 
 const q = {
   byId: db.prepare('SELECT * FROM users WHERE id = ?'),
@@ -19,7 +19,7 @@ function publicView(u, extra = {}) {
   if (!u) return null;
   return {
     id: u.id, username: u.username, display_name: u.display_name, bio: u.bio, status_text: u.status_text,
-    avatar: u.avatar, role: u.role, last_seen: u.last_seen, created_at: u.created_at, has_key: !!u.public_key, ...extra,
+    avatar: u.avatar, role: u.role, last_seen: u.last_seen, created_at: u.created_at, has_key: !!(u.public_key && u.sign_key), ...extra,
   };
 }
 
@@ -37,8 +37,8 @@ function update(id, fields) {
   return q.byId.get(id);
 }
 
-function setPublicKey(id, jwkJson) {
-  db.prepare('UPDATE users SET public_key = ?, key_updated_at = ? WHERE id = ?').run(jwkJson, Date.now(), id);
+function setPublicKeys(id, rsaJson, signJson) {
+  db.prepare('UPDATE users SET public_key = ?, sign_key = ?, key_updated_at = ? WHERE id = ?').run(rsaJson, signJson, Date.now(), id);
 }
 
 function isSuspended(u) { return !!(u && u.suspended_until && u.suspended_until > Date.now()); }
@@ -69,4 +69,4 @@ function consumeTotpStep(id, step) {
   return db.prepare('UPDATE users SET mfa_last_step = ? WHERE id = ? AND mfa_last_step < ?').run(step, id, step).changes === 1;
 }
 
-module.exports = { ...q, setPassword, setMfaPending, mfaSecret, enableMfa, clearMfa, consumeTotpStep, create, publicView, search, update, setPublicKey, isSuspended, remove, PUBLIC };
+module.exports = { ...q, setPassword, setMfaPending, mfaSecret, enableMfa, clearMfa, consumeTotpStep, create, publicView, search, update, setPublicKeys, isSuspended, remove, PUBLIC };

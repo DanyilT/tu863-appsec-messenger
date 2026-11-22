@@ -23,7 +23,7 @@ router.get('/search', wrap((req, res) => {
 router.get('/:id', wrap((req, res) => {
   const u = find(req.params.id);
   policy.enforce('user.view', req.user, { target: u });
-  res.json({ user: { ...view(u, req.user.id), public_key: u.public_key ? JSON.parse(u.public_key) : null, key_updated_at: u.key_updated_at } });
+  res.json({ user: { ...view(u, req.user.id), public_key: u.public_key ? JSON.parse(u.public_key) : null, sign_key: u.sign_key ? JSON.parse(u.sign_key) : null, key_updated_at: u.key_updated_at } });
 }));
 
 router.post('/:id/block', allowBody(), wrap((req, res) => {

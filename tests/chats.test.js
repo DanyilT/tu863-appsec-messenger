@@ -1,4 +1,4 @@
-const { makeUser, fakeKey, newAgent } = require('./helpers');
+const { makeUser, newAgent, publishKeys, signedBody } = require('./helpers');
 
 describe('chats & messages', () => {
   test('direct chat is reused; send, edit, delete, react, pin, search', async () => {
@@ -94,17 +94,14 @@ describe('chats & messages', () => {
   test('end-to-end chat stores ciphertext only and requires keys', async () => {
     const a = await makeUser('ea'), b = await makeUser('eb');
     expect((await a.agent.post('/api/chats').send({ type: 'direct', userId: b.id, mode: 'e2e' })).status).toBe(400); // no keys yet
-    await a.agent.put('/api/me/key').send({ public_key: fakeKey() });
-    await b.agent.put('/api/me/key').send({ public_key: fakeKey() });
+    await publishKeys(a); await publishKeys(b);
     const chat = (await a.agent.post('/api/chats').send({ type: 'direct', userId: b.id, mode: 'e2e' })).body.chat;
     expect(chat.mode).toBe('e2e');
-    const payload = JSON.stringify({ v: 1, iv: 'aXY=', ct: 'Y2lwaGVydGV4dA==', keys: { [a.id]: 'k1', [b.id]: 'k2' } });
-    const m = (await a.agent.post(`/api/chats/${chat.id}/messages`).send({ body: payload })).body.message;
+    const m = (await a.agent.post(`/api/chats/${chat.id}/messages`).send(signedBody(a, chat, [a.id, b.id], { counter: 1 }))).body.message;
     expect(m.encrypted).toBe(true);
     expect(JSON.parse(m.body).ct).toBe('Y2lwaGVydGV4dA==');
     expect((await a.agent.post(`/api/chats/${chat.id}/messages`).send({ body: 'plaintext' })).status).toBe(400);
-    const missing = JSON.stringify({ v: 1, iv: 'aXY=', ct: 'x', keys: { [a.id]: 'k1' } });
-    expect((await a.agent.post(`/api/chats/${chat.id}/messages`).send({ body: missing })).body.code).toBe('members_changed');
+    expect((await a.agent.post(`/api/chats/${chat.id}/messages`).send(signedBody(a, chat, [a.id], { counter: 2 }))).body.code).toBe('members_changed');
     const s = await a.agent.get(`/api/chats/${chat.id}/search?q=x`);
     expect(s.status).toBe(409);
     // standard messages are encrypted at rest

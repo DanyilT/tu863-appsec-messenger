@@ -115,33 +115,34 @@
 
   async function drawKeys() {
     const box = $('#keys');
-    if (!E2E.supported) { box.innerHTML = '<p class="muted">Web Crypto is not available in this browser (HTTPS or localhost required).</p>'; return; }
-    const st = await E2E.status(me.id, me.public_key);
-    const fp = me.public_key ? await E2E.fingerprint(me.public_key) : null;
-    const here = ['ok', 'unpublished'].includes(st.state);
-    box.innerHTML = `<p class="muted">Used for end-to-end encrypted chats. The private key stays in this browser (IndexedDB).</p>
-      ${fp ? `<p>Your public key fingerprint:</p><div class="fp">${esc(fp)}</div>` : '<p>No key published yet.</p>'}
-      <p>${{ ok: '✅ This browser holds your private key.', unpublished: '⚠️ Key present locally but not published.', missing: 'This browser has no key.', 'missing-published': '⚠️ Your account has a key, but this browser does not hold the private key. Import a backup to read your encrypted chats here.', mismatch: '⚠️ This browser holds a different key than the one published. Import your backup or regenerate.' }[st.state]}</p>
+    if (!E2E.supported) { box.textContent = 'Web Crypto is not available in this browser (HTTPS or localhost required).'; return; }
+    const st = await E2E.status(me.id, me);
+    const fp = await E2E.fingerprint(me);
+    const msg = { ok: '✅ This browser holds your private keys (non-extractable).', unpublished: '⚠️ Keys exist in this browser but are not published yet.', missing: 'No keys yet. Create them to use end-to-end encrypted chats.',
+      'missing-published': '⚠️ Your account has published keys, but this browser does not hold the private keys. Import your backup to read your encrypted chats here.', mismatch: '⚠️ This browser holds different keys than the ones your account publishes. Import the matching backup or replace your keys.', unsupported: '' }[st.state];
+    box.innerHTML = `<p class="muted">Used for end-to-end encrypted chats: an RSA key pair to decrypt and an ECDSA key pair to sign your messages. Private keys never leave this browser; the only copy is the passphrase-protected backup made when the keys are created.</p>
+      ${fp ? `<p>Your key fingerprint:</p><div class="fp">${esc(fp)}</div>` : ''}<p>${msg}</p>
       <div class="row wrap">
-        ${!here || st.state === 'missing' ? '<button class="primary" id="k-new">Generate key</button>' : ''}
-        ${here ? '<button id="k-exp">Export backup…</button>' : ''}
+        ${st.state === 'missing' ? '<button class="primary" id="k-new">Create keys…</button>' : ''}
+        ${st.state === 'unpublished' ? '<button class="primary" id="k-pub">Publish keys…</button>' : ''}
         <button id="k-imp">Import backup…</button>
-        ${here ? '<button class="danger" id="k-regen">Replace key…</button>' : ''}
-      </div>`;
+        ${st.state !== 'missing' ? '<button class="danger" id="k-regen">Replace keys…</button>' : ''}
+      </div><div id="k-events"></div>`;
     const on = (id, fn) => { const e = $('#' + id); if (e) e.onclick = () => fn().catch(fail); };
-    on('k-new', async () => { await E2E.setup(me.id); toast('Key generated'); load(); });
-    on('k-regen', async () => { if (await confirmBox('Replace your key? Messages encrypted for the old key will become unreadable here and your contacts will see a key-change warning.', 'Replace key')) { await E2E.setup(me.id); toast('New key generated'); load(); } });
-    on('k-exp', async () => {
-      const pass = await promptBox('Backup passphrase', 'Choose a strong passphrase (min 8 characters). You need it to import the backup.', { type: 'password', okLabel: 'Export' });
-      if (!pass) return; if (pass.length < 8) throw new Error('Passphrase too short');
-      const text = await E2E.exportBackup(me.id, pass);
-      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = `messenger-key-backup-${me.username}.json`; a.click();
+    on('k-new', async () => { if (await E2EUI.setup(me)) { toast('Keys created and published'); load(); } });
+    on('k-regen', async () => { if (await confirmBox('Replace your keys? Messages encrypted for the old keys become unreadable here, and your contacts are notified that your keys changed.', 'Replace keys')) { if (await E2EUI.setup(me, { replace: true })) { toast('New keys published'); load(); } } });
+    on('k-imp', async () => { if (await E2EUI.importBackup(me)) { toast('Keys imported'); load(); } });
+    on('k-pub', async () => {
+      const auth = await E2EUI.reauth(me); if (!auth) return;
+      await E2E.publish({ encPub: st.rec.encPub, signPub: st.rec.signPub }, auth); toast('Keys published'); load();
     });
-    on('k-imp', async () => {
-      const m = modal('<h2>Import key backup</h2><form class="stack"><label>Backup file<input type="file" name="f" accept=".json,application/json" required></label><label>Passphrase<input type="password" name="p" required></label><div class="btns"><button type="button" data-x>Cancel</button><button class="primary">Import</button></div></form>');
-      $('[data-x]', m.el).onclick = m.close;
-      $('form', m.el).onsubmit = async (e) => { e.preventDefault(); try { await E2E.importBackup(me.id, await e.target.f.files[0].text(), e.target.p.value); m.close(); toast('Key imported'); load(); } catch (err) { fail(err); } };
-    });
+    const { events } = await api('/api/me/key-events');
+    if (events.length) {
+      const h = document.createElement('h3'); h.textContent = 'Key history';
+      const ul = document.createElement('div'); ul.className = 'list';
+      for (const ev of events) { const d = document.createElement('div'); const i = document.createElement('div'); i.className = 'grow hint'; i.textContent = `${new Date(ev.created_at).toLocaleString()} · ${ev.kind === 'set' ? 'published' : 'changed'} · ${ev.new_fingerprint.slice(0, 19)}… · from IP ${ev.ip || '?'}`; d.append(i); ul.append(d); }
+      $('#k-events').append(h, ul);
+    }
   }
   load().catch(fail);
 })();

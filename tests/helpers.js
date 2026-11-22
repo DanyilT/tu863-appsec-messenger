@@ -29,5 +29,28 @@ async function makeUser(name) {
   if (res.status !== 201) throw new Error('register failed: ' + JSON.stringify(res.body));
   return { agent, id: res.body.user.id, username, role: res.body.user.role, password: PASSWORD };
 }
-const fakeKey = () => ({ kty: 'RSA', n: 'n' + Math.random().toString(36).slice(2), e: 'AQAB' });
-module.exports = { app, request, makeUser, newAgent, fakeKey, PASSWORD };
+
+// ---- SEC-04 helpers: real RSA-OAEP (wrapping) and ECDSA P-256 (signing) public keys, and signed e2e payloads ----
+const crypto = require('crypto');
+const keysLib = require('../src/lib/keys');
+const rsaPool = [];
+function genKeys() {
+  if (rsaPool.length < 3) rsaPool.push(crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }));
+  const rsa = rsaPool[Math.floor(Math.random() * rsaPool.length)]; // RSA generation is slow; EC keys make each user unique
+  const ec = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const rj = rsa.publicKey.export({ format: 'jwk' }), ej = ec.publicKey.export({ format: 'jwk' });
+  return { public_key: { kty: 'RSA', n: rj.n, e: rj.e }, sign_key: { kty: 'EC', crv: 'P-256', x: ej.x, y: ej.y }, signPrivate: ec.privateKey };
+}
+async function publishKeys(u, keys = genKeys(), extra = {}) {
+  const r = await u.agent.put('/api/me/key').send({ public_key: keys.public_key, sign_key: keys.sign_key, password: u.password, ...extra });
+  if (r.status !== 200) throw new Error('publishKeys failed: ' + JSON.stringify(r.body));
+  u.keys = keys; return r;
+}
+/** Build a signed end-to-end request body for `u` (fake ciphertext; the server only checks structure + signature). */
+function signedBody(u, chat, memberIds, { counter, kind = 'msg', msgId = 0, ts = Date.now(), ct = 'Y2lwaGVydGV4dA==', iv = 'aXY=', signer } = {}) {
+  const payload = { v: 2, iv, ct, keys: Object.fromEntries(memberIds.map((id) => [id, 'wrapped' + id])) };
+  const data = keysLib.canonical({ kind, chatId: chat.id, senderId: u.id, msgId, counter, ts, payload });
+  const sig = crypto.sign('sha256', Buffer.from(data), { key: (signer || u.keys).signPrivate, dsaEncoding: 'ieee-p1363' }).toString('base64');
+  return { body: JSON.stringify(payload), counter, ts, sig };
+}
+module.exports = { app, request, makeUser, newAgent, genKeys, publishKeys, signedBody, PASSWORD };

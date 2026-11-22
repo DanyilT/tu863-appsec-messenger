@@ -8,6 +8,7 @@ const { requireAuth } = require('../middleware/auth');
 const { wrap, bad, str, int } = require('../lib/util');
 const uploads = require('../lib/uploads');
 const bus = require('../sockets/bus');
+const { checkSigned } = require('../lib/e2eMessage');
 const path = require('path');
 
 router.use(requireAuth);
@@ -20,15 +21,17 @@ const guard = (action) => (req, res, next) => {
 };
 const emitUpdate = (req) => bus.toChat(req.chat.id, 'message:updated', messages.getOne(req.raw.id, req.chat, 0));
 
-router.patch('/:id', loadMsg, guard('message.edit'), allowBody('body'), wrap((req, res) => {
+router.patch('/:id', loadMsg, guard('message.edit'), allowBody('body', 'counter', 'ts', 'sig'), wrap((req, res) => {
   let body = typeof req.body.body === 'string' ? req.body.body : '';
-  if (req.chat.mode === 'standard') { body = body.trim().slice(0, 5000); if (!body) throw bad('Message is empty'); }
-  else {
-    let p; try { p = JSON.parse(body); } catch { throw bad('Invalid encrypted payload'); }
-    if (!p || !p.iv || !p.ct || typeof p.keys !== 'object') throw bad('Invalid encrypted payload');
-    if (chats.memberIds(req.chat.id).some((id) => !p.keys[id])) return res.status(409).json({ error: 'Chat membership changed', code: 'members_changed' });
+  const sign = {};
+  if (req.chat.mode === 'standard') {
+    if ('counter' in req.body || 'ts' in req.body || 'sig' in req.body) throw bad('Signatures are only used in end-to-end chats');
+    body = body.trim().slice(0, 5000); if (!body) throw bad('Message is empty');
+  } else {
+    checkSigned({ sender: req.user, chat: req.chat, body, counter: req.body.counter, ts: req.body.ts, sig: req.body.sig, kind: 'edit', msgId: req.raw.id });
+    Object.assign(sign, { counter: req.body.counter, signedAt: req.body.ts, sig: req.body.sig });
   }
-  messages.edit(req.chat, req.raw.id, body);
+  messages.edit(req.chat, req.raw.id, body, sign);
   emitUpdate(req);
   res.json({ message: messages.getOne(req.raw.id, req.chat, req.user.id) });
 }));

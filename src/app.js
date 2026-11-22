@@ -64,6 +64,7 @@ function createApp() {
     if (status >= 500) console.error(err);
     const message = status >= 500 ? 'Internal server error' : err.message;
     if (err.retryAfter) res.set('Retry-After', String(err.retryAfter));
+    if (err.code && status < 500 && typeof err.code === 'string' && !err.code.startsWith('E')) return res.status(status).json({ error: message, code: err.code, next_counter: err.next_counter });
     if (req.originalUrl.startsWith('/api/') || req.accepts(['json', 'html']) === 'json') return res.status(status).json({ error: message });
     res.status(status).render('error', { title: 'Error', message });
   });

@@ -7,6 +7,9 @@ const throttle = require('../lib/throttle');
 const { reauth, lockedError } = require('../lib/secondFactor');
 const users = require('../models/users');
 const chatsModel = require('../models/chats');
+const contactsModel = require('../models/contacts');
+const keysLib = require('../lib/keys');
+const db = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const allowBody = require('../middleware/allowBody');
 const policy = require('../policy');
@@ -17,7 +20,7 @@ const sessions = require('../lib/sessions');
 
 router.use(requireAuth);
 
-const mine = (u) => ({ ...users.publicView(u), email: u.email, public_key: u.public_key ? JSON.parse(u.public_key) : null, mfa_enabled: !!u.mfa_enabled, recovery_codes_remaining: u.mfa_enabled ? recovery.remaining(u.id) : 0 });
+const mine = (u) => ({ ...users.publicView(u), email: u.email, public_key: u.public_key ? JSON.parse(u.public_key) : null, sign_key: u.sign_key ? JSON.parse(u.sign_key) : null, mfa_enabled: !!u.mfa_enabled, recovery_codes_remaining: u.mfa_enabled ? recovery.remaining(u.id) : 0 });
 
 router.get('/', (req, res) => res.json({ user: mine(req.user) }));
 
@@ -108,14 +111,39 @@ router.post('/mfa/recovery-codes', allowBody('password', 'code'), wrap(async (re
   res.json({ recovery_codes: codes, csrf_token: req.session.csrf });
 }));
 
-router.put('/key', allowBody('public_key'), wrap((req, res) => {
-  const jwk = req.body.public_key;
-  if (!jwk || jwk.kty !== 'RSA' || !jwk.n || !jwk.e) throw bad('Invalid public key');
-  const clean = JSON.stringify({ kty: 'RSA', n: jwk.n, e: jwk.e, alg: 'RSA-OAEP-256', ext: true, key_ops: ['encrypt', 'wrapKey'] });
-  users.setPublicKey(req.user.id, clean);
-  bus.toUsers(chatsModel.peerIds(req.user.id), 'user:key', { user_id: req.user.id });
-  res.json({ ok: true });
+// SEC-04: publishing or replacing the public keys needs re-authentication (password, plus MFA code if enabled);
+// every change is logged and announced to the user's contacts and chat peers.
+router.put('/key', allowBody('public_key', 'sign_key', 'password', 'code'), wrap(async (req, res) => {
+  const rsa = keysLib.cleanRsa(req.body.public_key), sign = keysLib.cleanSign(req.body.sign_key);
+  const u = await reauth(req, { password: req.body.password, code: req.body.code }, { needCode: true });
+  const oldFp = u.public_key && u.sign_key ? keysLib.fingerprint(JSON.parse(u.public_key), JSON.parse(u.sign_key)) : null;
+  const newFp = keysLib.fingerprint(rsa, sign);
+  if (oldFp === newFp) return res.json({ ok: true, changed: false, fingerprint: newFp });
+  db.transaction(() => {
+    users.setPublicKeys(u.id, JSON.stringify(rsa), JSON.stringify(sign));
+    db.prepare('INSERT INTO key_events (user_id, kind, old_fingerprint, new_fingerprint, ip, created_at) VALUES (?,?,?,?,?,?)')
+      .run(u.id, oldFp ? 'changed' : 'set', oldFp, newFp, String(req.ip || ''), Date.now());
+  })();
+  const audience = [...new Set([...chatsModel.peerIds(u.id), ...contactsModel.contactIds(u.id)])];
+  if (oldFp) {
+    const data = JSON.stringify({ user_id: u.id, username: u.username, display_name: u.display_name, old_fingerprint: oldFp, new_fingerprint: newFp });
+    const ins = db.prepare("INSERT INTO notifications (user_id, type, data, created_at) VALUES (?, 'key_changed', ?, ?)");
+    for (const id of audience) ins.run(id, data, Date.now());
+    bus.toUsers(audience, 'notification', { type: 'key_changed', user_id: u.id });
+  }
+  bus.toUsers(audience, 'user:key', { user_id: u.id });
+  res.json({ ok: true, changed: !!oldFp, fingerprint: newFp });
 }));
+
+router.get('/key-events', (req, res) => res.json({ events: db.prepare('SELECT kind, old_fingerprint, new_fingerprint, ip, created_at FROM key_events WHERE user_id = ? ORDER BY id DESC LIMIT 20').all(req.user.id) }));
+
+router.get('/notifications', (req, res) => res.json({
+  notifications: db.prepare('SELECT id, type, data, created_at FROM notifications WHERE user_id = ? AND read_at IS NULL ORDER BY id DESC LIMIT 50').all(req.user.id).map((n) => ({ ...n, data: JSON.parse(n.data) })),
+}));
+router.post('/notifications/read', allowBody(), (req, res) => {
+  db.prepare('UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL').run(Date.now(), req.user.id);
+  res.json({ ok: true });
+});
 
 router.delete('/', allowBody('password'), wrap(async (req, res) => {
   policy.enforce('account.delete', req.user);

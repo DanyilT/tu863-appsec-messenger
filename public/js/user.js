@@ -17,9 +17,18 @@
   }
   async function showFp() {
     if (!E2E.supported) return;
-    const { user } = await api(`/api/users/${id}`);
-    const fp = await E2E.fingerprint(user.public_key);
-    $('#fp').innerHTML = `<h3>Encryption key fingerprint</h3>${fp ? `<div class="fp">${esc(fp)}</div><p class="hint">Compare this with ${esc(name)} over another channel to verify end-to-end chats.</p>` : '<p class="hint">This user has not set up end-to-end encryption yet.</p>'}`;
+    const [{ user }, { user: me }] = await Promise.all([api(`/api/users/${id}`), api('/api/me')]);
+    const box = $('#fp'); box.textContent = '';
+    const h = document.createElement('h3'); h.textContent = 'Encryption keys'; box.append(h);
+    const fp = await E2E.fingerprint(user);
+    if (!fp) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = 'This user has not set up end-to-end encryption yet.'; box.append(p); return; }
+    const st = await E2E.pin(me.id, user);
+    const d = document.createElement('div'); d.className = 'fp'; d.textContent = fp;
+    const status = document.createElement('p');
+    status.textContent = st.state === 'changed' ? '⚠️ Their keys changed since you last trusted them. Review before sending encrypted messages.' : st.verified ? '✅ You verified this contact’s keys.' : 'Keys are pinned on first use but not verified yet.';
+    const btn = document.createElement('button'); btn.textContent = 'Verify keys…';
+    btn.onclick = async () => { await E2EUI.review(me, user); showFp().catch(() => {}); };
+    box.append(d, status, btn);
   }
   $('#actions').addEventListener('click', async (e) => {
     const a = e.target.dataset.a; if (!a) return;

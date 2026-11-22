@@ -1,4 +1,4 @@
-const { app, request, makeUser, fakeKey, PASSWORD, newAgent } = require('./helpers');
+const { app, request, makeUser, PASSWORD, newAgent, publishKeys, signedBody } = require('./helpers');
 const db = require('../src/db');
 
 async function setup() {
@@ -35,10 +35,9 @@ describe('moderation & admin', () => {
     const r = await rep.agent.post('/api/reports').send({ userId: bad.id, reason: 'Harassment' });
     expect((await mod.agent.post(`/api/moderation/reports/${r.body.id}/dismiss`).send({})).status).toBe(200);
     expect((await mod.agent.get('/api/moderation/reports?status=dismissed')).body.reports.some((x) => x.id === r.body.id)).toBe(true);
-    await bad.agent.put('/api/me/key').send({ public_key: fakeKey() }); await rep.agent.put('/api/me/key').send({ public_key: fakeKey() });
+    await publishKeys(bad); await publishKeys(rep);
     const c = (await rep.agent.post('/api/chats').send({ type: 'direct', userId: bad.id, mode: 'e2e' })).body.chat;
-    const p = JSON.stringify({ iv: 'a', ct: 'b', keys: { [bad.id]: 'x', [rep.id]: 'y' } });
-    const m = (await bad.agent.post(`/api/chats/${c.id}/messages`).send({ body: p })).body.message;
+    const m = (await bad.agent.post(`/api/chats/${c.id}/messages`).send(signedBody(bad, c, [bad.id, rep.id], { counter: 1 }))).body.message;
     expect((await rep.agent.post('/api/reports').send({ messageId: m.id, reason: 'bad stuff' })).status).toBe(400);
   });
   test('moderators cannot suspend staff; admin endpoints are admin-only', async () => {

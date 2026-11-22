@@ -121,3 +121,6 @@ body.fullscreen{display:flex;flex-direction:column;height:100dvh;overflow:hidden
   .msg{max-width:92%}
   .topbar nav{gap:.6em;font-size:.9rem}
 }
+
+.check{display:flex;gap:.5em;align-items:flex-start;font-size:.9rem}.check input{width:auto;margin-top:.25em}
+.badge.ok{background:color-mix(in srgb,var(--ok,#2e9e5b) 20%,transparent)}

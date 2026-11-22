@@ -6,7 +6,7 @@ const getMember = (chatId, userId) => db.prepare('SELECT * FROM chat_members WHE
 const memberIds = (chatId) => db.prepare('SELECT user_id FROM chat_members WHERE chat_id = ?').all(chatId).map((r) => r.user_id);
 
 function members(chatId) {
-  return db.prepare(`SELECT u.id, u.username, u.display_name, u.avatar, u.status_text, u.last_seen, u.public_key, u.key_updated_at, m.role, m.muted
+  return db.prepare(`SELECT u.id, u.username, u.display_name, u.avatar, u.status_text, u.last_seen, u.public_key, u.sign_key, u.key_updated_at, m.role, m.muted
     FROM chat_members m JOIN users u ON u.id = m.user_id WHERE m.chat_id = ?
     ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, u.display_name COLLATE NOCASE`).all(chatId);
 }
@@ -61,7 +61,7 @@ function summary(chat, me) {
     my_role: mem.role, muted: !!mem.muted, unread, last_message: preview(last, chat.mode),
   };
   if (chat.type === 'direct') {
-    const other = db.prepare(`SELECT u.id, u.username, u.display_name, u.avatar, u.status_text, u.last_seen, u.public_key IS NOT NULL has_key
+    const other = db.prepare(`SELECT u.id, u.username, u.display_name, u.avatar, u.status_text, u.last_seen, (u.public_key IS NOT NULL AND u.sign_key IS NOT NULL) has_key
       FROM chat_members m JOIN users u ON u.id = m.user_id WHERE m.chat_id = ? AND m.user_id != ?`).get(chat.id, me);
     out.other = other || null;
   } else {

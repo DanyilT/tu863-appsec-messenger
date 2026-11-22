@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const http = require('http');
 const { io: ioc } = require('socket.io-client');
-const { app, request, makeUser, newAgent, fakeKey, PASSWORD } = require('./helpers');
+const { app, request, makeUser, newAgent, publishKeys, PASSWORD } = require('./helpers');
 const db = require('../src/db');
 const policy = require('../src/policy');
 const sockets = require('../src/sockets');
@@ -24,7 +24,7 @@ const ROUTES = [
   ['get', '/api/me', 'self'], ['patch', '/api/me', 'self'], ['post', '/api/me/avatar', 'self'], ['delete', '/api/me/avatar', 'self'],
   ['get', '/api/me/sessions', 'self'], ['post', '/api/me/sessions/revoke-others', 'self'], ['delete', '/api/me/sessions/zzz', 'self'],
   ['post', '/api/me/password', 'self'], ['post', '/api/me/mfa/setup', 'self'], ['post', '/api/me/mfa/enable', 'self'], ['post', '/api/me/mfa/disable', 'self'],
-  ['post', '/api/me/mfa/recovery-codes', 'self'], ['put', '/api/me/key', 'self'], ['delete', '/api/me', 'self'],
+  ['post', '/api/me/mfa/recovery-codes', 'self'], ['put', '/api/me/key', 'self'], ['get', '/api/me/key-events', 'self'], ['get', '/api/me/notifications', 'self'], ['post', '/api/me/notifications/read', 'self'], ['delete', '/api/me', 'self'],
   ['get', '/api/users/search?q=al', 'self'], ['get', `/api/users/${P.user}`, 'self'], ['post', `/api/users/${P.user}/block`, 'self'], ['delete', `/api/users/${P.user}/block`, 'self'],
   ['get', '/api/contacts', 'self'], ['post', '/api/contacts/request', 'self'], ['post', `/api/contacts/${P.crow}/accept`, 'object'], ['post', `/api/contacts/${P.crow}/decline`, 'object'],
   ['delete', `/api/contacts/requests/${P.crow}`, 'object'], ['delete', `/api/contacts/${P.user}`, 'object'],
@@ -330,7 +330,7 @@ describe('SEC-03 moderators and end-to-end content', () => {
   test('moderation endpoints never return e2e ciphertext, wrapped keys or public keys', async () => {
     const a = await makeUser('e2ea'), b = await makeUser('e2eb'), mod = await makeUser('e2emod');
     promote(mod, 'moderator'); await relogin(mod);
-    await a.agent.put('/api/me/key').send({ public_key: fakeKey() }); await b.agent.put('/api/me/key').send({ public_key: fakeKey() });
+    await publishKeys(a); await publishKeys(b);
     const chat = chatsModel.createDirect(a.id, b.id, 'e2e').chat;
     const secret = JSON.stringify({ v: 1, iv: 'IVSECRET', ct: 'CIPHERTEXT-SECRET', keys: { [a.id]: 'WRAPPEDKEY-SECRET', [b.id]: 'WRAPPEDKEY-SECRET2' } });
     const m = messagesModel.create(chat, a.id, { body: secret });

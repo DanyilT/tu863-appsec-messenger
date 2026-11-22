@@ -3,7 +3,7 @@
   const S = {
     me: null, chats: [], chatMap: new Map(), cur: null /* chat detail */, msgs: [], hasMore: false, loadingOlder: false,
     online: new Set(), typing: new Map(), reply: null, pending: [], e2e: { state: 'unknown' }, keyWarn: [], searchMode: false,
-    previews: new Map(), pins: [],
+    previews: new Map(), pins: [], trust: new Map(),
   };
   const EMOJI = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🎉', '🔥'];
   const socket = io();
@@ -14,13 +14,19 @@
     await refreshE2EState();
     await loadChats();
     bindStatic();
+    showNotifications().catch(() => {});
     const m = location.hash.match(/^#c(\d+)/);
     if (m && S.chatMap.has(+m[1])) openChat(+m[1]);
   })().catch(fail);
 
-  async function refreshE2EState() {
-    S.e2e = await E2E.status(S.me.id, S.me.public_key);
-    if (S.e2e.state === 'unpublished') { try { await E2E.publish(S.e2e.rec.publicJwk); S.me.public_key = S.e2e.rec.publicJwk; S.e2e.state = 'ok'; } catch { /* ignore */ } }
+  async function refreshE2EState() { S.e2e = await E2E.status(S.me.id, S.me); }
+
+  // SEC-04: announcements (e.g. a contact changed their keys)
+  async function showNotifications() {
+    const { notifications } = await api('/api/me/notifications');
+    if (!notifications.length) return;
+    for (const n of notifications) if (n.type === 'key_changed') toast(`${n.data.display_name} (@${n.data.username}) changed their encryption keys. Review the new key before sending them encrypted messages.`);
+    await api('/api/me/notifications/read', { method: 'POST', body: {} });
   }
 
   async function loadChats() {
@@ -39,20 +45,13 @@
     if (m.deleted) return 'Message deleted';
     let t;
     if (c.mode === 'e2e') {
-      if (S.previews.has(m.id)) t = S.previews.get(m.id);
-      else { t = '🔒 Encrypted message'; decryptPreview(c, m); }
+      // only text whose signature was verified is previewed (SEC-04)
+      const known = S.cur && S.cur.id === c.id ? S.msgs.find((x) => x.id === m.id) : null;
+      t = known && known._verify === 'verified' && known._plain ? (known._plain.t || '') : '🔒 Encrypted message';
     } else t = m.body;
     if (!t && m.has_attachments) t = '📎 Attachment';
     const mine = m.sender_id === S.me.id;
     return (mine ? 'You: ' : (c.type === 'group' && m.sender_id ? '' : '')) + (t || '');
-  }
-  async function decryptPreview(c, m) {
-    S.previews.set(m.id, '🔒 Encrypted message');
-    try {
-      const x = await E2E.open(m.body, S.me.id);
-      S.previews.set(m.id, x.t || (x.a && x.a.length ? '📎 Attachment' : ''));
-      renderList();
-    } catch { /* keep placeholder */ }
   }
   function renderList() {
     const f = ($('#chat-filter').value || '').toLowerCase();
@@ -85,21 +84,44 @@
   }
 
   async function checkKeys() {
-    S.keyWarn = [];
+    S.keyWarn = []; S.trust = new Map();
     if (!S.cur || S.cur.mode !== 'e2e') return;
     for (const m of S.cur.members) {
       if (m.id === S.me.id) continue;
-      const r = await E2E.checkContactKey(S.me.id, m);
-      if (r === 'changed') S.keyWarn.push(m);
+      const r = await E2E.pin(S.me.id, m); // first sight pins the key (trust on first use)
+      S.trust.set(m.id, r);
+      if (r.state === 'changed') S.keyWarn.push(m);
     }
   }
 
-  async function decryptAll(list) {
+  // SEC-04: verify the signature, then decrypt. Result in m._verify: 'verified' | 'unverified' | 'rejected'.
+  async function processMsg(m, live) {
+    if (m.deleted || m._done) return;
+    m._done = true;
+    const chatId = S.cur.id, sender = m.sender || {};
+    const member = S.cur.members.find((x) => x.id === sender.id);
+    const v = await E2E.verifyMessage(chatId, m, (member && member.sign_key) || sender.sign_key || null);
+    if (v === 'bad') { m._verify = 'rejected'; m._why = 'invalid signature'; return; }
+    if (v === 'nosig') { m._verify = 'unverified'; m._why = 'not signed'; }
+    else if (v === 'nokey') { m._verify = 'unverified'; m._why = 'the sender\'s key is not available'; }
+    else {
+      m._verify = 'verified';
+      const t = S.trust.get(sender.id);
+      if (t && t.state === 'changed') { m._verify = 'unverified'; m._why = 'the sender\'s key changed since you trusted it'; }
+    }
+    if (live && m.counter != null && !(await E2E.seenCheck(chatId, sender.id, m.id, m.counter))) { m._verify = 'rejected'; m._why = 'replayed message (counter already used)'; return; }
+    try { m._plain = await E2E.open(m.body, S.me.id, m.id); } catch (e) { m._err = e.message === 'no-key' ? 'no-key' : 'unreadable'; }
+    if (m._verify === 'verified' && m.counter != null) E2E.seenRecord(chatId, sender.id, m.id, m.counter).catch(() => {});
+  }
+  // Repeated or backwards counters for one sender mean a replayed or reordered message: hide it.
+  function applySequence(list) {
+    const bad = E2E.sequenceViolations(list);
+    for (const m of list) if (bad.has(m.id)) { m._verify = 'rejected'; m._why = bad.get(m.id); m._plain = null; }
+  }
+  async function decryptAll(list, live) {
     if (!S.cur || S.cur.mode !== 'e2e') return;
-    await Promise.all(list.map(async (m) => {
-      if (m.deleted || m._plain || m._err) return;
-      try { m._plain = await E2E.open(m.body, S.me.id, m.id); } catch (e) { m._err = e.message === 'no-key' ? 'no-key' : 'unreadable'; }
-    }));
+    await Promise.all(list.map((m) => processMsg(m, live)));
+    applySequence(list);
   }
 
   function markRead() {
@@ -139,7 +161,7 @@
         <button class="icon" id="btn-mute" title="${c.muted ? 'Unmute' : 'Mute'}" aria-label="Mute">${c.muted ? '🔕' : '🔔'}</button>
         <button class="icon" id="btn-info" title="Chat info" aria-label="Chat info">ⓘ</button></div>
       ${modeBanner()}
-      ${S.keyWarn.map((m) => `<div class="warnbar">⚠️ <b>${esc(m.display_name)}'s encryption key has changed.</b> This can happen if they reinstalled or switched browsers — or if someone is interfering. Compare fingerprints in a different channel before trusting it. <button class="small" data-trust="${m.id}">Trust new key</button> <button class="small" id="btn-info2">View fingerprints</button></div>`).join('')}
+      ${S.keyWarn.map((m) => `<div class="warnbar">⚠️ <b>${esc(m.display_name)}'s encryption keys have changed.</b> You cannot send end-to-end messages to them until you review and accept the new key. This can happen if they reset their keys or switched browsers, or if someone is interfering. <button class="small" data-review="${m.id}">Review new key</button></div>`).join('')}
       <div id="searchbar" hidden class="row" style="padding:.4em .9em;background:var(--panel);border-bottom:1px solid var(--line)"><input id="search-q" type="search" placeholder="Search messages…" aria-label="Search messages"><button class="small" id="search-x">Close</button></div>
       <div id="pinbar" class="pinbar" hidden></div>
       <div class="messages" id="messages" aria-live="polite"></div>
@@ -152,6 +174,16 @@
     if (!$('#info').hidden) renderInfo();
   }
 
+  async function reviewKey(member) {
+    if (!member) return;
+    await E2EUI.review(S.me, member);
+    await checkKeys(); await rebuildVerification(); renderThread();
+  }
+  // trust changed: re-evaluate every loaded message
+  async function rebuildVerification() {
+    for (const m of S.msgs) { m._done = false; m._verify = undefined; m._plain = undefined; m._err = undefined; }
+    await decryptAll(S.msgs);
+  }
   const rec = () => S.cur.receipts.filter((r) => r.user_id !== S.me.id);
   function status(m) {
     const r = rec();
@@ -164,6 +196,7 @@
   function msgText(m) {
     if (m.deleted) return null;
     if (S.cur.mode === 'e2e') {
+      if (m._verify === 'rejected') return null;
       if (m._plain) return m._plain.t || '';
       return null;
     }
@@ -180,12 +213,12 @@
     if (!m.attachments.length) return '';
     const e2e = S.cur.mode === 'e2e';
     return `<div class="atts">${m.attachments.map((a) => {
-      let name = a.filename, type = a.mime, size = a.size, iv = '';
-      if (e2e) { const meta = m._plain && (m._plain.a || []).find((x) => x.id === a.id); if (!meta) return '<span class="att-file">🔒 Encrypted attachment</span>'; name = meta.name; type = meta.type; size = meta.size; iv = meta.iv; }
+      let name = a.filename, type = a.mime, size = a.size, iv = '', hash = '';
+      if (e2e) { const meta = m._plain && (m._plain.a || []).find((x) => x.id === a.id); if (!meta) return '<span class="att-file">🔒 Encrypted attachment</span>'; name = meta.name; type = meta.type; size = meta.size; iv = meta.iv; hash = meta.h || ''; }
       const isImg = /^image\/(png|jpeg|gif|webp)$/.test(type);
       if (isImg && !e2e) return `<a href="/api/attachments/${a.id}" target="_blank" rel="noopener"><img loading="lazy" src="/api/attachments/${a.id}" alt="${esc(name)}"></a><a class="att-file" href="/api/attachments/${a.id}?download=1">⬇ ${esc(name)} (${fmtSize(size)})</a>`;
-      if (isImg && e2e) return `<img data-e2e-img="${a.id}" data-msg="${m.id}" data-iv="${iv}" data-type="${esc(type)}" alt="${esc(name)}" style="min-width:60px;min-height:40px"><a class="att-file" data-e2e-dl="${a.id}" data-msg="${m.id}" data-iv="${iv}" data-name="${esc(name)}" data-type="${esc(type)}">⬇ ${esc(name)} (${fmtSize(size)})</a>`;
-      if (e2e) return `<a class="att-file" data-e2e-dl="${a.id}" data-msg="${m.id}" data-iv="${iv}" data-name="${esc(name)}" data-type="${esc(type)}">📎 ${esc(name)} (${fmtSize(size)})</a>`;
+      if (isImg && e2e) return `<img data-e2e-img="${a.id}" data-msg="${m.id}" data-iv="${esc(iv)}" data-h="${esc(hash)}" data-type="${esc(type)}" alt="${esc(name)}" style="min-width:60px;min-height:40px"><a class="att-file" data-e2e-dl="${a.id}" data-msg="${m.id}" data-iv="${esc(iv)}" data-h="${esc(hash)}" data-name="${esc(name)}" data-type="${esc(type)}">⬇ ${esc(name)} (${fmtSize(size)})</a>`;
+      if (e2e) return `<a class="att-file" data-e2e-dl="${a.id}" data-msg="${m.id}" data-iv="${esc(iv)}" data-h="${esc(hash)}" data-name="${esc(name)}" data-type="${esc(type)}">📎 ${esc(name)} (${fmtSize(size)})</a>`;
       return `<a class="att-file" href="/api/attachments/${a.id}?download=1">📎 ${esc(name)} (${fmtSize(size)})</a>`;
     }).join('')}</div>`;
   }
@@ -194,8 +227,10 @@
     const t = msgText(m);
     let body;
     if (m.deleted) body = '<span class="text">🚫 This message was deleted</span>';
+    else if (m._verify === 'rejected') body = `<span class="text">⛔ This message failed verification (${esc(m._why)}) and was hidden.</span>`;
     else if (t === null) body = `<span class="text">${m._err === 'no-key' ? '🔒 Set up your encryption key (or import a backup) to read this message.' : '🔒 Cannot decrypt this message on this browser.'}</span>`;
     else body = t ? `<span class="text">${linkify(esc(t))}</span>` : '';
+    if (!m.deleted && m._verify === 'unverified') body += `<span class="vbadge warn" title="${esc('Not verified: ' + m._why)}">⚠ unverified</span>`;
     const reacts = m.reactions.length ? `<div class="reacts">${m.reactions.map((r) => `<button class="react${r.users.includes(S.me.id) ? ' mine' : ''}" data-react="${esc(r.emoji)}" title="${r.users.length} reaction(s)">${esc(r.emoji)} ${r.count}</button>`).join('')}</div>` : '';
     const acts = m.deleted ? '' : `<div class="actions" role="toolbar">
       <button data-act="reply" title="Reply" aria-label="Reply">↩</button><button data-act="react" title="React" aria-label="React">😊</button>
@@ -204,7 +239,7 @@
     const av = !mine && S.cur.type === 'group' ? avatarHtml(m.sender.display_name, m.sender.avatar, { cls: 'sm' }) : '';
     return `<div class="msg${mine ? ' mine' : ''}${m.deleted ? ' deleted' : ''}" data-id="${m.id}">${av}<div class="bubble">${acts}
       ${showSender && !mine ? `<div class="who">${esc(m.sender.display_name)}</div>` : ''}${m.deleted ? '' : replyHtml(m)}${body}${attsHtml(m)}${reacts}
-      <div class="foot">${m.pinned ? '📌' : ''}${m.edited_at && !m.deleted ? '<span>edited</span>' : ''}<span>${fmtTime(m.created_at)}</span>${mine && !m.deleted ? status(m) : ''}</div></div></div>`;
+      <div class="foot">${m.pinned ? '📌' : ''}${m.edited_at && !m.deleted ? '<span>edited</span>' : ''}${m._verify === 'verified' ? '<span title="Signature verified">🔏</span>' : ''}<span>${fmtTime(m.created_at)}</span>${mine && !m.deleted ? status(m) : ''}</div></div></div>`;
   }
   function renderMessages(mode = 'keep') {
     const box = $('#messages'); if (!box) return;
@@ -225,15 +260,15 @@
   }
   const scrollBottom = () => { const b = $('#messages'); if (b) b.scrollTop = b.scrollHeight; };
 
-  async function fetchDecrypted(msgId, attId, iv) {
+  async function fetchDecrypted(msgId, attId, iv, hash) {
     const res = await fetch(`/api/attachments/${attId}`, { credentials: 'same-origin' });
     if (!res.ok) throw new Error('Download failed');
-    return E2E.decryptFile(msgId, await res.arrayBuffer(), iv);
+    return E2E.decryptFile(msgId, await res.arrayBuffer(), iv, hash); // refuses blobs that differ from the signed hash
   }
   function loadE2EImages() {
     $$('img[data-e2e-img]').forEach(async (img) => {
       if (img.src || img.dataset.loading) return; img.dataset.loading = '1';
-      try { const buf = await fetchDecrypted(+img.dataset.msg, +img.dataset.e2eImg, img.dataset.iv); img.src = URL.createObjectURL(new Blob([buf], { type: img.dataset.type })); img.style.cursor = 'zoom-in'; img.onclick = () => window.open(img.src, '_blank', 'noopener'); }
+      try { const buf = await fetchDecrypted(+img.dataset.msg, +img.dataset.e2eImg, img.dataset.iv, img.dataset.h); img.src = URL.createObjectURL(new Blob([buf], { type: img.dataset.type })); img.style.cursor = 'zoom-in'; img.onclick = () => window.open(img.src, '_blank', 'noopener'); }
       catch { img.alt = '🔒 Could not decrypt image'; }
     });
   }
@@ -280,7 +315,7 @@
     $('#search-x').onclick = () => { $('#searchbar').hidden = true; $('#search-q').value = ''; S.searchMode = false; renderMessages('bottom'); };
     $('#search-q').oninput = debounce(runSearch, 300);
     const fk = $('#fix-keys'); if (fk) fk.onclick = () => e2eSetup();
-    $$('[data-trust]', th).forEach((b) => { b.onclick = async () => { const m = S.cur.members.find((x) => x.id === +b.dataset.trust); await E2E.acceptKey(S.me.id, m); await checkKeys(); renderThread(); }; });
+    $$('[data-review]', th).forEach((b) => { b.onclick = () => reviewKey(S.cur.members.find((x) => x.id === +b.dataset.review)); });
     const pb = $('#pinbar'); pb.onclick = (e) => { if (e.target.id === 'pins-all') return showPins(); gotoMsg(+pb.dataset.goto); };
     const box = $('#messages');
     box.onscroll = () => { if (box.scrollTop < 60 && S.hasMore && !S.loadingOlder && !S.searchMode) loadOlder(); if (box.scrollHeight - box.scrollTop - box.clientHeight < 40) markRead(); };
@@ -315,6 +350,7 @@
       const page = await api(`/api/chats/${S.cur.id}/messages?limit=30&before=${S.msgs[0].id}`);
       await decryptAll(page.messages);
       S.msgs = [...page.messages, ...S.msgs]; S.hasMore = page.has_more;
+      if (S.cur.mode === 'e2e') applySequence(S.msgs);
       renderMessages('prepend');
     } catch (e) { fail(e); } finally { S.loadingOlder = false; }
   }
@@ -337,26 +373,32 @@
     return new Promise((resolve) => {
       const st = S.e2e.state;
       const note = st === 'mismatch' || st === 'missing-published'
-        ? '<p class="alert">Your account already has an encryption key, but this browser does not hold the matching private key. Import your backup to read your history here, or create a new key (messages encrypted for your old key will not be readable in this browser, and your contacts will see a key-change warning).</p>'
-        : '<p>End-to-end encryption needs a key pair. It is generated in this browser; the private key never leaves it. Back it up from your profile so you can use another browser.</p>';
-      const m = modal(`<h2>Set up encryption key</h2>${note}
-        <div class="stack"><button class="primary" id="k-gen">${st === 'missing' ? 'Generate key' : 'Create a new key'}</button>
-        ${st === 'missing' ? '' : ''}
-        <label>Import backup file<input type="file" id="k-file" accept=".json,application/json"></label>
-        <label>Backup passphrase<input type="password" id="k-pass" autocomplete="off"></label><button id="k-imp">Import backup</button></div>`, { onClose: () => resolve(S.e2e.state === 'ok') });
-      $('#k-gen', m.el).onclick = async () => {
-        try { S.me.public_key = await E2E.setup(S.me.id); await refreshE2EState(); m.close(); toast('Encryption key created'); await reloadCur(); resolve(true); } catch (e) { fail(e); }
-      };
-      $('#k-imp', m.el).onclick = async () => {
-        try {
-          const f = $('#k-file', m.el).files[0]; if (!f) throw new Error('Choose a backup file');
-          S.me.public_key = await E2E.importBackup(S.me.id, await f.text(), $('#k-pass', m.el).value);
-          await refreshE2EState(); m.close(); toast('Key imported'); await reloadCur(); resolve(true);
-        } catch (e) { fail(e); }
-      };
+        ? '<p class="alert">Your account already has encryption keys, but this browser does not hold the matching private keys. Import your backup to read your history here, or create new keys (messages encrypted for your old keys will not be readable in this browser, and your contacts will be told your keys changed).</p>'
+        : st === 'unpublished' ? '<p>The keys in this browser have not been published to your account yet.</p>'
+          : '<p>End-to-end encryption needs two key pairs (one to decrypt, one to sign). They are generated in this browser; the private keys never leave it. You will make a passphrase-protected backup so you can use another browser.</p>';
+      let done = false;
+      const m = modal(`<h2>Set up encryption keys</h2>${note}<div class="stack">
+        ${st === 'unpublished' ? '<button class="primary" id="k-pub">Publish keys…</button>' : `<button class="primary" id="k-gen">${st === 'missing' ? 'Create keys…' : 'Create new keys…'}</button>`}
+        <button id="k-imp">Import backup…</button></div>`, { onClose: () => { if (!done) resolve(S.e2e.state === 'ok'); } });
+      const finish = async (ok) => { done = true; if (ok) { S.me = (await api('/api/me')).user; await refreshE2EState(); toast('Encryption keys ready'); await reloadCur(); } resolve(ok); };
+      const run = (btn, fn) => { const e = $(btn, m.el); if (e) e.onclick = async () => { try { m.close(); done = true; await finish(await fn()); } catch (e2) { fail(e2); resolve(false); } }; };
+      run('#k-gen', () => E2EUI.setup(S.me, { replace: st !== 'missing' }));
+      run('#k-imp', () => E2EUI.importBackup(S.me));
+      run('#k-pub', async () => {
+        const auth = await E2EUI.reauth(S.me); if (!auth) return false;
+        await E2E.publish({ encPub: S.e2e.rec.encPub, signPub: S.e2e.rec.signPub }, auth); return true;
+      });
     });
   }
   async function reloadCur() { if (S.cur) { await openChat(S.cur.id); } }
+
+  // A changed contact key blocks sending until the user reviewed and accepted it (SEC-04).
+  async function resolveKeyChanges() {
+    await checkKeys();
+    for (const m of [...S.keyWarn]) { await E2EUI.review(S.me, m); }
+    await checkKeys(); await rebuildVerification(); renderThread();
+    return S.keyWarn.length === 0;
+  }
 
   async function send(retry) {
     const ta = $('#text'); if (!ta) return;
@@ -368,8 +410,8 @@
       const files = S.pending.slice();
       if (S.cur.mode === 'e2e') {
         if (!(await ensureE2E())) return;
-        if (S.keyWarn.length) { if (!(await confirmBox(`${S.keyWarn.map((m) => m.display_name).join(', ')} has a new encryption key that you have not trusted. Send anyway?`, 'Send anyway'))) return; }
-        const { chat } = await api(`/api/chats/${S.cur.id}`); S.cur.members = chat.members; // freshest keys
+        const { chat } = await api(`/api/chats/${S.cur.id}`); S.cur.members = chat.members; // freshest keys and counter
+        if (!(await resolveKeyChanges())) { toast('Review and accept the new key before sending', true); return; }
         const ctx = await E2E.newContext();
         const metas = []; const ids = [];
         if (files.length) {
@@ -377,10 +419,10 @@
           const encd = [];
           for (const f of files) { const e = await E2E.encryptFile(ctx, f); encd.push({ f, e }); form.append('files', e.blob, 'blob'); }
           const up = await api(`/api/chats/${S.cur.id}/uploads`, { method: 'POST', form });
-          up.attachments.forEach((a, i) => { ids.push(a.id); metas.push({ id: a.id, name: encd[i].f.name, type: encd[i].f.type || 'application/octet-stream', size: encd[i].f.size, iv: encd[i].e.iv }); });
+          up.attachments.forEach((a, i) => { ids.push(a.id); metas.push({ id: a.id, name: encd[i].f.name, type: encd[i].f.type || 'application/octet-stream', size: encd[i].f.size, iv: encd[i].e.iv, h: encd[i].e.hash }); });
         }
-        const body = await E2E.seal(ctx, { t: text, a: metas }, S.cur.members);
-        payload = { body, replyTo: S.reply && S.reply.id, attachmentIds: ids };
+        const sealed = await E2E.seal(ctx, { t: text, a: metas }, S.cur.members, { chatId: S.cur.id, senderId: S.me.id, counter: chat.next_counter });
+        payload = { body: sealed.body, counter: sealed.counter, ts: sealed.ts, sig: sealed.sig, replyTo: S.reply && S.reply.id, attachmentIds: ids };
       } else {
         let ids = [];
         if (files.length) {
@@ -394,7 +436,7 @@
       renderComposer();
       addMessage(message, true);
     } catch (e) {
-      if (e.code === 'members_changed' && !retry) { await reloadCur(); toast('Members changed — please send again'); return; }
+      if ((e.code === 'members_changed' || e.code === 'bad_counter') && !retry) { await reloadCur(); toast('Chat state changed — please send again'); return; }
       fail(e);
     } finally { const b = $('#send'); if (b) b.disabled = false; }
   }
@@ -402,8 +444,9 @@
   async function addMessage(m, mine) {
     if (!S.cur || m.chat_id !== S.cur.id) return;
     if (S.msgs.some((x) => x.id === m.id)) return;
-    await decryptAll([m]);
+    await decryptAll([m], !mine); // live messages from others are also checked against the highest counter seen
     S.msgs.push(m);
+    if (S.cur.mode === 'e2e') applySequence(S.msgs);
     renderMessages(mine ? 'bottom' : 'keep');
   }
 
@@ -423,10 +466,10 @@
   }
   async function downloadE2E(a) {
     try {
-      const buf = await fetchDecrypted(+a.dataset.msg, +a.dataset.e2eDl, a.dataset.iv);
+      const buf = await fetchDecrypted(+a.dataset.msg, +a.dataset.e2eDl, a.dataset.iv, a.dataset.h);
       const url = URL.createObjectURL(new Blob([buf], { type: a.dataset.type }));
       const l = document.createElement('a'); l.href = url; l.download = a.dataset.name; l.click(); setTimeout(() => URL.revokeObjectURL(url), 5000);
-    } catch (e) { fail(new Error('Could not decrypt attachment')); }
+    } catch (e) { fail(new Error(/integrity/.test(e.message) ? e.message : 'Could not decrypt attachment')); }
   }
   function emojiPop(anchor, m) {
     $$('.emoji-pop').forEach((x) => x.remove());
@@ -450,10 +493,13 @@
       if (S.cur.mode === 'e2e') {
         if (!(await ensureE2E())) return;
         const { chat } = await api(`/api/chats/${S.cur.id}`); S.cur.members = chat.members;
+        if (!(await resolveKeyChanges())) throw new Error('Review and accept the new key before editing');
         const ctx = await E2E.newContext();
         // Attachments were encrypted with the old message key, so re-sealing keeps only text; attachments metadata would break.
         if (m.attachments.length) throw new Error('Messages with encrypted attachments cannot be edited. Delete and resend instead.');
-        body = await E2E.seal(ctx, { t: v, a: [] }, S.cur.members);
+        const sealed = await E2E.seal(ctx, { t: v, a: [] }, S.cur.members, { chatId: S.cur.id, senderId: S.me.id, counter: chat.next_counter, kind: 'edit', msgId: m.id });
+        await api(`/api/messages/${m.id}`, { method: 'PATCH', body: { body: sealed.body, counter: sealed.counter, ts: sealed.ts, sig: sealed.sig } });
+        return;
       }
       await api(`/api/messages/${m.id}`, { method: 'PATCH', body: { body } });
     } catch (e) { fail(e); }
@@ -503,6 +549,12 @@
     $('#app').classList.toggle('with-info', !info.hidden);
     if (!info.hidden) renderInfo();
   }
+  function trustBadge(m) {
+    if (m.id === S.me.id) return '';
+    const t = S.trust.get(m.id) || {};
+    const badge = t.state === 'changed' ? '<span class="badge">⚠ key changed</span>' : t.verified ? '<span class="badge ok">✔ verified</span>' : '<span class="badge gray">not verified</span>';
+    return `${badge} <button class="small" data-verify="${m.id}">Verify…</button>`;
+  }
   const canManage = () => S.cur.type === 'group' && ['owner', 'admin'].includes(S.cur.my_role);
   async function renderInfo() {
     const c = S.cur, info = $('#info');
@@ -516,10 +568,10 @@
       ${c.type === 'group' ? `<h3>${esc(c.name)}</h3><p>${esc(c.description || 'No description')}</p>${canManage() ? '<div class="row wrap"><button class="small" id="g-edit">Edit</button><label class="small" style="cursor:pointer;display:inline"><span class="muted">Picture </span><input type="file" id="g-pic" accept="image/*" hidden><span class="react">Upload</span></label></div>' : ''}` : ''}
       <h3>${c.type === 'group' ? `Members (${c.members.length})` : 'Participants'}</h3>
       ${c.members.map((m) => `<div class="member" data-uid="${m.id}">${avatarHtml(m.display_name, m.avatar, { cls: 'sm', online: S.online.has(m.id) || m.id === S.me.id })}
-        <div class="grow"><a href="/u/${esc(m.username)}">${esc(m.display_name)}</a>${m.id === S.me.id ? ' (you)' : ''} ${m.role !== 'member' ? `<span class="badge gray">${m.role}</span>` : ''}
-        ${e2e ? `<div class="fp" title="Key fingerprint">${m.public_key ? esc(fp[m.id]) : 'No key yet'}</div>` : ''}</div>
+        <div class="grow"><a href="/u/${esc(m.username)}">${esc(m.display_name)}</a>${m.id === S.me.id ? ' (you)' : ''} ${m.role !== 'member' ? `<span class="badge gray">${esc(m.role)}</span>` : ''}
+        ${e2e ? `<div class="fp" title="Key fingerprint">${fp[m.id] ? esc(fp[m.id]) : 'No keys yet'}</div>${trustBadge(m)}` : ''}</div>
         ${canManage() && m.id !== S.me.id && m.role !== 'owner' && (isOwner || m.role === 'member') ? `<button class="small" data-role="${m.role === 'admin' ? 'member' : 'admin'}">${m.role === 'admin' ? 'Demote' : 'Make admin'}</button><button class="small danger" data-kick="1">Remove</button>` : ''}</div>`).join('')}
-      ${e2e ? '<p class="hint">Compare these fingerprints with your contacts over another channel (in person or by phone). If they match, nobody is intercepting your chat.</p>' : ''}
+      ${e2e ? '<p class="hint">Use “Verify…” to compare a safety number with each contact over another channel (in person or by phone). If it matches, nobody is intercepting your chat. A changed key blocks sending until you accept it.</p>' : ''}
       ${canManage() ? '<button class="small" id="g-add">＋ Add members</button>' : ''}
       ${c.type === 'group' ? `<h3>Group actions</h3><div class="row wrap">${isOwner ? '<button class="small" id="g-transfer">Transfer ownership</button><button class="small danger" id="g-delete">Delete group</button>' : ''}${isOwner && c.members.length > 1 ? '' : '<button class="small danger" id="g-leave">Leave group</button>'}</div>` : (c.other ? `<h3>Actions</h3><div class="row wrap"><button class="small danger" id="d-block">Block user</button><button class="small danger" id="d-report">Report user</button></div>` : '')}`;
     $('#info-x').onclick = toggleInfo;
@@ -528,6 +580,7 @@
   function bindInfo() {
     const c = S.cur;
     const on = (id, fn) => { const e = $('#' + id); if (e) e.onclick = fn; };
+    $$('#info [data-verify]').forEach((b) => b.onclick = () => reviewKey(c.members.find((x) => x.id === +b.dataset.verify)));
     $$('#info [data-role]').forEach((b) => b.onclick = () => api(`/api/chats/${c.id}/members/${b.closest('.member').dataset.uid}/role`, { method: 'PUT', body: { role: b.dataset.role } }).catch(fail));
     $$('#info [data-kick]').forEach((b) => b.onclick = async () => { if (await confirmBox('Remove this member from the group?', 'Remove')) api(`/api/chats/${c.id}/members/${b.closest('.member').dataset.uid}`, { method: 'DELETE' }).catch(fail); });
     on('g-edit', async () => {
@@ -618,7 +671,11 @@
   // ---------- real-time ----------
   async function refreshCur() {
     if (!S.cur) return;
-    try { const { chat } = await api(`/api/chats/${S.cur.id}`); S.cur = chat; await checkKeys(); renderThread(); } catch { /* removed */ }
+    try {
+      const { chat } = await api(`/api/chats/${S.cur.id}`); S.cur = chat; await checkKeys();
+      if (S.cur.mode === 'e2e') await rebuildVerification();
+      renderThread();
+    } catch { /* removed */ }
   }
   function touchList(m) {
     const c = S.chatMap.get(m.chat_id); if (!c) return false;
@@ -644,7 +701,7 @@
     if (!S.cur || S.cur.id !== m.chat_id) { const c = S.chatMap.get(m.chat_id); if (c && c.last_message && c.last_message.id === m.id) { c.last_message.body = m.body; S.previews.delete(m.id); renderList(); } return; }
     const i = S.msgs.findIndex((x) => x.id === m.id);
     await decryptAll([m]);
-    if (i >= 0) { S.msgs[i] = m; renderMessages('keep'); }
+    if (i >= 0) { S.msgs[i] = m; if (S.cur.mode === 'e2e') applySequence(S.msgs); renderMessages('keep'); }
     S.previews.delete(m.id);
     const c = S.chatMap.get(m.chat_id); if (c && c.last_message && c.last_message.id === m.id) { c.last_message.body = m.body; renderList(); }
     loadPins();
@@ -684,5 +741,6 @@
   socket.on('user:updated', async (u) => { await loadChats(); if (S.cur && S.cur.members.some((m) => m.id === u.id)) await refreshCur(); });
   socket.on('user:key', async ({ user_id }) => { if (S.cur && S.cur.members.some((m) => m.id === user_id)) await refreshCur(); });
   socket.on('user:removed', async () => { await loadChats(); });
+  socket.on('notification', () => showNotifications().catch(() => {}));
   socket.on('connect_error', () => {});
 })();
