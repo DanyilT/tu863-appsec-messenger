@@ -5,7 +5,7 @@
       <h2>Your profile</h2>
       <div class="profile-head"><span class="avatar xl" id="av"></span>
         <div class="stack"><input type="file" id="avatar-file" accept="image/png,image/jpeg,image/gif,image/webp"><button class="small" id="avatar-rm" type="button">Remove picture</button></div></div>
-      <form id="prof-form" class="stack">
+      <form id="prof-form" class="stack" method="post" action="/nojs">
         <label>Display name<input name="display_name" required maxlength="50"></label>
         <label>Status<input name="status_text" maxlength="80" placeholder="What are you up to?"></label>
         <label>Bio<textarea name="bio" maxlength="300" rows="3"></textarea></label>
@@ -15,7 +15,7 @@
     </section>
     <section class="card">
       <h2>Change password</h2>
-      <form id="pw-form" class="stack">
+      <form id="pw-form" class="stack" method="post" action="/nojs">
         <label>Current password<input type="password" name="current" required autocomplete="current-password"></label>
         <label>New password<input type="password" name="password" required minlength="12" autocomplete="new-password"></label>
         <p class="hint">At least 12 characters; common passwords are rejected.</p>
@@ -30,7 +30,7 @@
       <h2>Encryption keys</h2>
       <div id="keys"></div>
       <h2>Delete account</h2>
-      <form id="del-form" class="stack">
+      <form id="del-form" class="stack" method="post" action="/nojs">
         <p class="muted">Permanently deletes your account and direct chats. Your messages in groups are kept as “Deleted user”.</p>
         <label>Confirm password<input type="password" name="password" required autocomplete="current-password"></label>
         <button class="danger">Delete my account</button>

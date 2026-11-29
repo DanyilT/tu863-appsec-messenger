@@ -175,21 +175,37 @@ describe('SEC-02 CSRF', () => {
 });
 
 describe('SEC-02 cookie attributes', () => {
+  // v2 (F-05): anonymous visitors get a signed CSRF cookie and no stored session; the session cookie is set at sign-in.
+  const register = (https) => async () => {
+    const anon = request(app).get('/api/auth/csrf'); if (https) anon.set('X-Forwarded-Proto', 'https');
+    const a = await anon;
+    const n = (Date.now().toString(36) + Math.random().toString(36).slice(2, 6)).slice(-10);
+    const reg = request(app).post('/api/auth/register').set('Cookie', a.headers['set-cookie'][0].split(';')[0]).set('X-CSRF-Token', a.body.csrf_token)
+      .send({ username: `ck${n}`, display_name: 'C', email: `ck${n}@t.test`, password: 'Cookie-Attr-Passphrase-1' });
+    if (https) reg.set('X-Forwarded-Proto', 'https');
+    return { anon: a, reg: await reg };
+  };
   test('over HTTPS: __Host- prefix, Secure, HttpOnly, SameSite=Strict, Path=/, no Domain, plus HSTS', async () => {
-    const r = await request(app).get('/api/auth/csrf').set('X-Forwarded-Proto', 'https');
-    const c = r.headers['set-cookie'].find((x) => x.startsWith('__Host-sid='));
-    expect(c).toBeDefined();
-    expect(c).toMatch(/;\s*Secure/i); expect(c).toMatch(/HttpOnly/i); expect(c).toMatch(/SameSite=Strict/i); expect(c).toMatch(/Path=\//);
-    expect(c).not.toMatch(/Domain=/i);
-    expect(c).toMatch(/Max-Age=43200|Expires=/);
-    expect(r.headers['strict-transport-security']).toMatch(/max-age=\d+/);
+    const { anon, reg } = await register(true)();
+    expect(reg.status).toBe(201);
+    for (const c of [anon.headers['set-cookie'].find((x) => x.startsWith('__Host-csrf=')), reg.headers['set-cookie'].find((x) => x.startsWith('__Host-sid='))]) {
+      expect(c).toBeDefined();
+      expect(c).toMatch(/;\s*Secure/i); expect(c).toMatch(/HttpOnly/i); expect(c).toMatch(/SameSite=Strict/i); expect(c).toMatch(/Path=\//);
+      expect(c).not.toMatch(/Domain=/i);
+      expect(c).toMatch(/Max-Age=43200|Expires=/);
+    }
+    expect(anon.headers['set-cookie'].some((x) => x.startsWith('__Host-sid='))).toBe(false); // no session for anonymous visitors
+    expect(anon.headers['strict-transport-security']).toMatch(/max-age=\d+/);
   });
   test('over plain HTTP (dev): HttpOnly + SameSite=Strict, not Secure, no HSTS', async () => {
-    const r = await request(app).get('/api/auth/csrf');
-    const c = r.headers['set-cookie'][0];
-    expect(c.startsWith('sid=')).toBe(true);
-    expect(c).toMatch(/HttpOnly/i); expect(c).toMatch(/SameSite=Strict/i); expect(c).not.toMatch(/Secure/i);
-    expect(r.headers['strict-transport-security']).toBeUndefined();
+    const { anon, reg } = await register(false)();
+    expect(reg.status).toBe(201);
+    for (const c of [anon.headers['set-cookie'][0], reg.headers['set-cookie'].find((x) => x.startsWith('sid='))]) {
+      expect(c).toBeDefined();
+      expect(c).toMatch(/HttpOnly/i); expect(c).toMatch(/SameSite=Strict/i); expect(c).not.toMatch(/Secure/i);
+    }
+    expect(anon.headers['set-cookie'][0].startsWith('csrf=')).toBe(true);
+    expect(anon.headers['strict-transport-security']).toBeUndefined();
   });
   test('a session created over HTTPS works over HTTPS and logout clears the __Host- cookie', async () => {
     const reg = await request(app).get('/api/auth/csrf').set('X-Forwarded-Proto', 'https');

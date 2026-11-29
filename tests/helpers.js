@@ -5,6 +5,8 @@ process.env.DB_PATH = ':memory:';
 process.env.UPLOAD_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'msgr-test-'));
 process.env.SESSION_SECRET = 'test';
 process.env.AUTH_IP_LIMIT = '1000'; // tests share one IP; the IP limit has its own test
+process.env.REGISTER_IP_PER_HOUR = '100000'; // same for registrations (own test in sec01)
+process.env.TRUST_PROXY = 'loopback'; // the test app sits behind a "proxy" so tests can vary X-Forwarded-For; the default (off) has its own test
 const request = require('supertest');
 const { createApp } = require('../src/app');
 

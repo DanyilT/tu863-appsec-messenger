@@ -1,7 +1,7 @@
 <%- include('partials/head') %>
 <main class="narrow card">
   <h1>Create account</h1>
-  <form id="reg-form" class="stack">
+  <form id="reg-form" class="stack" method="post" action="/nojs">
     <label>Username<input name="username" required pattern="[A-Za-z0-9_]{3,24}" title="3-24 letters, digits or underscores" autocomplete="username"></label>
     <label>Display name<input name="display_name" required maxlength="50"></label>
     <label>Email<input name="email" type="email" required autocomplete="email"></label>

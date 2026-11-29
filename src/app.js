@@ -9,7 +9,7 @@ const { loadUser } = require('./middleware/auth');
 // SEC-02: over HTTPS the cookie is `__Host-sid` (Secure, Path=/, no Domain); browsers refuse the __Host- prefix
 // without Secure, so plain-HTTP development falls back to `sid` (HttpOnly + SameSite=Strict, not Secure).
 const makeSession = (secure) => session({
-  name: secure ? '__Host-sid' : 'sid', secret: config.sessionSecret, resave: false, saveUninitialized: false, store: new SqliteStore(), proxy: true,
+  name: secure ? '__Host-sid' : 'sid', secret: config.sessionSecret, resave: false, saveUninitialized: false, store: new SqliteStore(),
   cookie: { httpOnly: true, sameSite: 'strict', secure, path: '/', maxAge: config.sessionAbsoluteMs },
 });
 const secureSession = makeSession(true), plainSession = makeSession(false);
@@ -20,7 +20,8 @@ function createApp() {
   const app = express();
   app.set('view engine', 'ejs');
   app.set('views', path.join(config.root, 'views'));
-  app.set('trust proxy', 1);
+  app.set('trust proxy', config.trustProxy); // F-02: off unless TRUST_PROXY is set
+  app.locals.demoMode = config.demoMode;
   app.disable('x-powered-by');
   app.use(require('./middleware/security'));
   app.use(express.json({ limit: '1mb' }));
@@ -29,9 +30,12 @@ function createApp() {
   app.use(sessionMiddleware);
   app.use(loadUser);
   app.use(csrf.attach);
+  // F-15: the password forms post here if their script has not taken over (JavaScript off, slow load, script error),
+  // so a password never ends up in a GET URL. Nothing is processed; it sits before the CSRF check on purpose.
+  app.post('/nojs', (req, res) => { res.locals.page = ''; res.locals.suspended = null; res.status(400).render('error', { title: 'JavaScript required', message: 'This form needs JavaScript. Nothing was sent. Turn JavaScript on and try again.' }); });
   app.use(csrf.protect);
   app.use((req, res, next) => { res.locals.page = ''; res.locals.suspended = null; next(); });
-  app.get('/api/auth/csrf', (req, res) => res.json({ csrf_token: req.session.csrf }));
+  app.get('/api/auth/csrf', (req, res) => res.json({ csrf_token: res.locals.csrfToken }));
 
   app.get('/healthz', (req, res) => res.json({ ok: true }));
   app.use('/avatars', require('./routes/files'));

@@ -2,20 +2,20 @@
 <main class="narrow card">
   <h1>Sign in</h1>
   <% if (suspended) { %><p class="alert">This account is suspended until <%= new Date(suspended.suspended_until).toLocaleString() %>.</p><% } %>
-  <form id="login-form" class="stack">
+  <form id="login-form" class="stack" method="post" action="/nojs">
     <label>Username or email<input name="username" required autofocus autocomplete="username"></label>
     <label>Password<input name="password" type="password" required autocomplete="current-password"></label>
     <p class="error" id="err" role="alert"></p>
     <button class="primary">Sign in</button>
   </form>
   <p>No account? <a href="/register">Create one</a></p>
-  <form id="mfa-form" class="stack" hidden>
+  <form id="mfa-form" class="stack" method="post" action="/nojs" hidden>
     <p>Enter the 6-digit code from your authenticator app, or one of your recovery codes.</p>
     <label>Authentication code<input name="code" required autocomplete="one-time-code" inputmode="text" maxlength="32"></label>
     <p class="error" id="mfa-err" role="alert"></p>
     <button class="primary">Verify</button>
   </form>
-  <p class="hint">Demo: <code>alice</code> / <code>Messenger-Demo-2026</code> (after <code>npm run seed</code>)</p>
+  <% if (demoMode) { %><p class="hint">Demo: <code>alice</code> / <code>Messenger-Demo-2026</code> (after <code>npm run seed</code>)</p><% } %>
 </main>
 <%- include('partials/foot') %>
 <script src="/js/login.js"></script>
