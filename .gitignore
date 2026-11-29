@@ -1,5 +1,8 @@
 node_modules/
-data/
-uploads/
+# runtime data only; src/data/ (the common-password list) is part of the code (F-01)
+/data/
+/data-*/
+/uploads/
+/uploads-*/
 *.log
 .env
