@@ -4,8 +4,13 @@ services:
     ports:
       - "${PORT:-3000}:3000"
     environment:
-      # Change these for anything other than a local demo
-      SESSION_SECRET: change-me-in-production
+      # Required: a random secret, e.g. SESSION_SECRET=$(openssl rand -hex 32) docker compose up
+      SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET to a random value of 32+ characters}
+      # Demo accounts (password in README) only when SEED_DEMO=1
+      SEED_DEMO: ${SEED_DEMO:-0}
+      # Leave unset when the port is published directly (as here). Set to 1 only behind a reverse proxy that
+      # overwrites X-Forwarded-For, otherwise clients can forge their IP and dodge the per-IP limits.
+      TRUST_PROXY: ${TRUST_PROXY:-}
     volumes:
       - messenger-data:/data
 volumes:

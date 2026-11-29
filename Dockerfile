@@ -13,6 +13,10 @@ WORKDIR /app
 COPY --from=build /app/node_modules ./node_modules
 COPY . .
 ENV NODE_ENV=production PORT=3000 DB_PATH=/data/messenger.db DATA_DIR=/data UPLOAD_DIR=/data/uploads
+# F-13: run as the unprivileged "node" user; it owns only the data volume, not the code
+RUN mkdir -p /data && chown node:node /data
+USER node
 VOLUME /data
 EXPOSE 3000
-CMD ["sh", "-c", "node src/db/seed.js && node src/server.js"]
+# F-04: demo accounts with the published password are created only when SEED_DEMO=1 is set explicitly
+CMD ["sh", "-c", "if [ \"$SEED_DEMO\" = 1 ]; then node src/db/seed.js; fi; exec node src/server.js"]
