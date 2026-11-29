@@ -85,9 +85,11 @@ const E2EUI = (() => {
    * Review a contact's keys: fingerprints, safety number, accept a changed key, mark as verified.
    * Calls onChange() after any change and resolves with the final pin state.
    */
-  async function review(me, user) {
+  async function review(me, user, trust = null) {
+    // suspect: a first-sight key that earlier messages in the chat do not match; it is pinned only if accepted here
+    let suspect = !!(trust && trust.state === 'suspect');
     const render = async () => {
-      const st = await E2E.pin(me.id, user);
+      const st = await E2E.pin(me.id, user, { dryRun: suspect });
       const theirs = await E2E.fingerprint(user), mine = await E2E.fingerprint(me), num = await E2E.safetyNumber(me, user);
       return { st, theirs, mine, num };
     };
@@ -96,9 +98,10 @@ const E2EUI = (() => {
       const m = modal('<div id="rv"></div>', { onClose: () => resolve(info.st) });
       const draw = () => {
         const { st, theirs, mine, num } = info, box = $('#rv', m.el);
-        const changed = st.state === 'changed';
+        const changed = st.state === 'changed' || (suspect && st.state === 'new');
         box.innerHTML = `<h2>Verify ${esc(user.display_name)}</h2>
-          ${changed ? `<p class="alert">⚠️ <b>${esc(user.display_name)}'s keys changed</b> since you last trusted them. Until you accept the new key, you cannot send end-to-end messages to them. This can happen if they reset their keys or switched browsers, or if someone is interfering.</p>
+          ${suspect && st.state === 'new' ? `<p class="alert">⚠️ <b>This browser has not seen ${esc(user.display_name)}'s key before, and ${trust.mismatch} of their earlier messages in this chat do not match it.</b> Compare the safety number with them before accepting it. This can happen after they reset their keys, or if someone is interfering.</p>` : ''}
+          ${changed && st.pinned ? `<p class="alert">⚠️ <b>${esc(user.display_name)}'s keys changed</b> since you last trusted them. Until you accept the new key, you cannot send end-to-end messages to them. This can happen if they reset their keys or switched browsers, or if someone is interfering.</p>
             <p class="hint">Previously trusted fingerprint</p><div class="fp">${esc(st.pinned.replace(/\s+/g, '').match(/.{1,4}/g).join(' '))}</div>` : ''}
           <p class="hint">${changed ? 'New' : 'Their'} key fingerprint</p><div class="fp">${esc(theirs || 'no key')}</div>
           <p class="hint">Your key fingerprint</p><div class="fp">${esc(mine || 'no key')}</div>
@@ -111,7 +114,7 @@ const E2EUI = (() => {
         const a = e.target.dataset && e.target.dataset.a; if (!a) return;
         try {
           if (a === 'close') return m.close();
-          if (a === 'accept') await E2E.acceptKey(me.id, user);
+          if (a === 'accept') { await E2E.acceptKey(me.id, user); suspect = false; }
           if (a === 'verify') await E2E.markVerified(me.id, user);
           if (a === 'unverify') await E2E.unverify(me.id, user);
           info = await render(); draw();

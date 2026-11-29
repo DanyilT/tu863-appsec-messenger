@@ -125,17 +125,38 @@ const E2E = (() => {
   }
 
   // ---------- pinned contact keys (trust on first use) ----------
-  /** -> { state: none|new|same|changed, verified, fp } ; first sight pins the key (unverified). */
-  async function pin(me, user) {
-    if (!hasKeys(user)) return { state: 'none', verified: false };
-    const fp = await fpHex(user), k = `${me}:${user.id}`;
-    const known = await idb('known', 'readonly', (s) => s.get(k));
-    if (!known) { await idb('known', 'readwrite', (s) => s.put({ k, fp, verified: false, at: Date.now() })); return { state: 'new', verified: false, fp }; }
-    if (known.fp === fp) return { state: 'same', verified: !!known.verified, fp };
-    return { state: 'changed', verified: false, fp, pinned: known.fp };
+  // A pin stores the contact's public keys, not only their fingerprint, plus every key the user accepted before,
+  // so signatures are checked against keys this browser trusts rather than whatever the server serves now (F-11).
+  const keyEntry = (fp, u, from) => ({ fp, sign_key: { x: u.sign_key.x, y: u.sign_key.y }, public_key: { n: u.public_key.n, e: u.public_key.e }, from });
+  /**
+   * -> { state: none|gone|new|same|changed, verified, fp, pinned, keys }
+   * none: no key anywhere; gone: pinned, but the server serves no key now; new: first sight (pinned unless dryRun).
+   */
+  async function pin(me, user, { dryRun = false } = {}) {
+    const k = `${me}:${user.id}`;
+    let known = await idb('known', 'readonly', (s) => s.get(k));
+    if (!hasKeys(user)) return known && known.keys ? { state: 'gone', verified: false, pinned: known.fp, keys: known.keys } : { state: 'none', verified: false, keys: [] };
+    const fp = await fpHex(user);
+    if (!known) {
+      const rec = { k, fp, verified: false, at: Date.now(), keys: [keyEntry(fp, user, Date.now())] };
+      if (!dryRun) await idb('known', 'readwrite', (s) => s.put(rec));
+      return { state: 'new', verified: false, fp, keys: rec.keys };
+    }
+    if (!known.keys && known.fp === fp) { // pin made by an older version: only the fingerprint was kept
+      known = { ...known, keys: [keyEntry(fp, user, known.at || Date.now())] };
+      await idb('known', 'readwrite', (s) => s.put(known));
+    }
+    if (known.fp === fp) return { state: 'same', verified: !!known.verified, fp, keys: known.keys };
+    return { state: 'changed', verified: false, fp, pinned: known.fp, keys: known.keys || [] };
   }
-  /** The user reviewed the new fingerprint and accepts it; trust resets to "unverified". */
-  async function acceptKey(me, user) { const fp = await fpHex(user); await idb('known', 'readwrite', (s) => s.put({ k: `${me}:${user.id}`, fp, verified: false, at: Date.now() })); }
+  /** The user reviewed the new fingerprint and accepts it; earlier keys stay, to check messages signed before the change. */
+  async function acceptKey(me, user) {
+    const fp = await fpHex(user), k = `${me}:${user.id}`, now = Date.now();
+    const known = await idb('known', 'readonly', (s) => s.get(k));
+    const keys = ((known && known.keys) || []).map((x) => (x.until ? x : { ...x, until: now })).filter((x) => x.fp !== fp);
+    keys.push(keyEntry(fp, user, now));
+    await idb('known', 'readwrite', (s) => s.put({ k, fp, verified: false, at: now, keys }));
+  }
   async function markVerified(me, user) {
     const fp = await fpHex(user), k = `${me}:${user.id}`;
     const known = await idb('known', 'readonly', (s) => s.get(k));
@@ -188,6 +209,26 @@ const E2E = (() => {
       return (await subtle.verify(SIGN, key, unb64(msg.sig), enc.encode(data))) ? 'ok' : 'bad';
     } catch { return 'bad'; }
   }
+  /**
+   * Checks a message against the sender's trusted keys (F-11). -> { v: 'verified'|'held'|'rejected', why }
+   * verified: signed by the pinned key, or by an earlier accepted key before it was replaced.
+   * held: signed by a key the server serves but the user has not accepted (or no trusted key exists): not shown.
+   * rejected: no trusted or served key matches, or the message is not signed (the server refuses unsigned ones).
+   */
+  async function verifyTrusted(chatId, msg, trust, served) {
+    if (!msg.sig || msg.counter == null || msg.signed_at == null) return { v: 'rejected', why: 'not signed' };
+    const keys = [...((trust && trust.keys) || [])].sort((a, b) => (a.until ? 1 : 0) - (b.until ? 1 : 0));
+    for (const key of keys) {
+      if ((await verifyMessage(chatId, msg, key.sign_key)) !== 'ok') continue;
+      if (!key.until || msg.signed_at <= key.until) return { v: 'verified' };
+      return { v: 'rejected', why: 'signed with a replaced key after it was replaced' };
+    }
+    if (served && hasKeys(served) && (await verifyMessage(chatId, msg, served.sign_key)) === 'ok') {
+      return { v: 'held', why: 'it is signed with a key you have not accepted yet: review the sender\'s key' };
+    }
+    if (!keys.length && !(served && hasKeys(served))) return { v: 'held', why: 'there is no key to check it against' };
+    return { v: 'rejected', why: 'invalid signature' };
+  }
   const keyCache = new Map();
   async function open(payload, myId, messageId) {
     const rec = await getRec(myId);
@@ -239,6 +280,6 @@ const E2E = (() => {
 
   return {
     supported: !!subtle, MIN_PASSPHRASE, hasKeys, fingerprint, safetyNumber, generate, install, publish, makeBackup, readBackup, status,
-    pin, acceptKey, markVerified, unverify, newContext, encryptFile, seal, verifyMessage, open, decryptFile, sequenceViolations, seenCheck, seenRecord, getRec, delRec,
+    pin, acceptKey, markVerified, unverify, newContext, encryptFile, seal, verifyMessage, verifyTrusted, open, decryptFile, sequenceViolations, seenCheck, seenRecord, getRec, delRec,
   };
 })();

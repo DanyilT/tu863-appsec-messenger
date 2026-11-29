@@ -88,40 +88,56 @@
     if (!S.cur || S.cur.mode !== 'e2e') return;
     for (const m of S.cur.members) {
       if (m.id === S.me.id) continue;
-      const r = await E2E.pin(S.me.id, m); // first sight pins the key (trust on first use)
+      // First sight is not pinned yet: settleFirstSight() pins it only if the chat history agrees with the key.
+      const r = await E2E.pin(S.me.id, m, { dryRun: true });
       S.trust.set(m.id, r);
       if (r.state === 'changed') S.keyWarn.push(m);
     }
   }
 
-  // SEC-04: verify the signature, then decrypt. Result in m._verify: 'verified' | 'unverified' | 'rejected'.
+  // SEC-04 / F-11: verify against keys this browser trusts (pinned, or accepted earlier), never only against the
+  // key the server serves now; decrypt only verified messages. m._verify: 'verified' | 'held' | 'rejected'.
+  function trustFor(senderId) {
+    if (senderId !== S.me.id) return S.trust.get(senderId);
+    const own = S.e2e && S.e2e.rec;
+    return own ? { state: 'same', keys: [{ sign_key: own.signPub }] } : null;
+  }
   async function processMsg(m, live) {
     if (m.deleted || m._done) return;
     m._done = true;
     const chatId = S.cur.id, sender = m.sender || {};
-    const member = S.cur.members.find((x) => x.id === sender.id);
-    const v = await E2E.verifyMessage(chatId, m, (member && member.sign_key) || sender.sign_key || null);
-    if (v === 'bad') { m._verify = 'rejected'; m._why = 'invalid signature'; return; }
-    if (v === 'nosig') { m._verify = 'unverified'; m._why = 'not signed'; }
-    else if (v === 'nokey') { m._verify = 'unverified'; m._why = 'the sender\'s key is not available'; }
-    else {
-      m._verify = 'verified';
-      const t = S.trust.get(sender.id);
-      if (t && t.state === 'changed') { m._verify = 'unverified'; m._why = 'the sender\'s key changed since you trusted it'; }
-    }
+    const member = S.cur.members.find((x) => x.id === sender.id) || sender;
+    const r = await E2E.verifyTrusted(chatId, m, trustFor(sender.id), member);
+    m._verify = r.v; m._why = r.why;
+    if (r.v !== 'verified') return;
     if (live && m.counter != null && !(await E2E.seenCheck(chatId, sender.id, m.id, m.counter))) { m._verify = 'rejected'; m._why = 'replayed message (counter already used)'; return; }
     try { m._plain = await E2E.open(m.body, S.me.id, m.id); } catch (e) { m._err = e.message === 'no-key' ? 'no-key' : 'unreadable'; }
-    if (m._verify === 'verified' && m.counter != null) E2E.seenRecord(chatId, sender.id, m.id, m.counter).catch(() => {});
+    if (m.counter != null) E2E.seenRecord(chatId, sender.id, m.id, m.counter).catch(() => {});
   }
   // Repeated or backwards counters for one sender mean a replayed or reordered message: hide it.
+  // Only messages that passed verification take part, so an injected invalid message cannot hide a genuine one (F-10).
   function applySequence(list) {
-    const bad = E2E.sequenceViolations(list);
+    const bad = E2E.sequenceViolations(list.filter((m) => m._verify === 'verified'));
     for (const m of list) if (bad.has(m.id)) { m._verify = 'rejected'; m._why = bad.get(m.id); m._plain = null; }
+  }
+  // A key seen for the first time in a chat whose history it does not match is not trusted silently (F-11, new
+  // browser): the user has to review it, and messages signed with it stay hidden until then.
+  async function settleFirstSight() {
+    for (const [id, t] of S.trust) {
+      if (t.state !== 'new') continue;
+      const member = S.cur.members.find((x) => x.id === id);
+      const mismatch = S.msgs.filter((m) => m.sender && m.sender.id === id && m._verify === 'rejected' && m._why === 'invalid signature').length;
+      if (!mismatch) { S.trust.set(id, await E2E.pin(S.me.id, member)); continue; }
+      t.state = 'suspect'; t.mismatch = mismatch; t.keys = [];
+      if (!S.keyWarn.includes(member)) S.keyWarn.push(member);
+      for (const m of S.msgs) if (m.sender && m.sender.id === id && m._verify === 'verified') { m._verify = 'held'; m._why = 'its sender\'s key does not match their earlier messages: review the key'; m._plain = null; }
+    }
   }
   async function decryptAll(list, live) {
     if (!S.cur || S.cur.mode !== 'e2e') return;
     await Promise.all(list.map((m) => processMsg(m, live)));
     applySequence(list);
+    await settleFirstSight();
   }
 
   function markRead() {
@@ -161,7 +177,9 @@
         <button class="icon" id="btn-mute" title="${c.muted ? 'Unmute' : 'Mute'}" aria-label="Mute">${c.muted ? '🔕' : '🔔'}</button>
         <button class="icon" id="btn-info" title="Chat info" aria-label="Chat info">ⓘ</button></div>
       ${modeBanner()}
-      ${S.keyWarn.map((m) => `<div class="warnbar">⚠️ <b>${esc(m.display_name)}'s encryption keys have changed.</b> You cannot send end-to-end messages to them until you review and accept the new key. This can happen if they reset their keys or switched browsers, or if someone is interfering. <button class="small" data-review="${m.id}">Review new key</button></div>`).join('')}
+      ${S.keyWarn.map((m) => (S.trust.get(m.id) || {}).state === 'suspect'
+        ? `<div class="warnbar">⚠️ <b>${esc(m.display_name)}'s key does not match their earlier messages here</b> (${S.trust.get(m.id).mismatch} of them fail its check). Their messages stay hidden, and you cannot send end-to-end messages to them, until you compare safety numbers and accept the key. This can happen after they reset their keys, or if someone is interfering. <button class="small" data-review="${m.id}">Review key</button></div>`
+        : `<div class="warnbar">⚠️ <b>${esc(m.display_name)}'s encryption keys have changed.</b> Messages signed with the new key stay hidden, and you cannot send end-to-end messages to them, until you review and accept it. This can happen if they reset their keys or switched browsers, or if someone is interfering. <button class="small" data-review="${m.id}">Review new key</button></div>`).join('')}
       <div id="searchbar" hidden class="row searchbar"><input id="search-q" type="search" placeholder="Search messages…" aria-label="Search messages"><button class="small" id="search-x">Close</button></div>
       <div id="pinbar" class="pinbar" hidden></div>
       <div class="messages" id="messages" aria-live="polite"></div>
@@ -176,7 +194,7 @@
 
   async function reviewKey(member) {
     if (!member) return;
-    await E2EUI.review(S.me, member);
+    await E2EUI.review(S.me, member, S.trust.get(member.id));
     await checkKeys(); await rebuildVerification(); renderThread();
   }
   // trust changed: re-evaluate every loaded message
@@ -196,7 +214,7 @@
   function msgText(m) {
     if (m.deleted) return null;
     if (S.cur.mode === 'e2e') {
-      if (m._verify === 'rejected') return null;
+      if (m._verify !== 'verified') return null;
       if (m._plain) return m._plain.t || '';
       return null;
     }
@@ -228,9 +246,9 @@
     let body;
     if (m.deleted) body = '<span class="text">🚫 This message was deleted</span>';
     else if (m._verify === 'rejected') body = `<span class="text">⛔ This message failed verification (${esc(m._why)}) and was hidden.</span>`;
+    else if (m._verify === 'held') body = `<span class="text">⏸ This message is hidden because ${esc(m._why)}.</span>`;
     else if (t === null) body = `<span class="text">${m._err === 'no-key' ? '🔒 Set up your encryption key (or import a backup) to read this message.' : '🔒 Cannot decrypt this message on this browser.'}</span>`;
     else body = t ? `<span class="text">${linkify(esc(t))}</span>` : '';
-    if (!m.deleted && m._verify === 'unverified') body += `<span class="vbadge warn" title="${esc('Not verified: ' + m._why)}">⚠ unverified</span>`;
     const reacts = m.reactions.length ? `<div class="reacts">${m.reactions.map((r) => `<button class="react${r.users.includes(S.me.id) ? ' mine' : ''}" data-react="${esc(r.emoji)}" title="${r.users.length} reaction(s)">${esc(r.emoji)} ${r.count}</button>`).join('')}</div>` : '';
     const acts = m.deleted ? '' : `<div class="actions" role="toolbar">
       <button data-act="reply" title="Reply" aria-label="Reply">↩</button><button data-act="react" title="React" aria-label="React">😊</button>
@@ -395,7 +413,8 @@
   // A changed contact key blocks sending until the user reviewed and accepted it (SEC-04).
   async function resolveKeyChanges() {
     await checkKeys();
-    for (const m of [...S.keyWarn]) { await E2EUI.review(S.me, m); }
+    await rebuildVerification(); // also flags first-sight keys that do not match the history
+    for (const m of [...S.keyWarn]) { await E2EUI.review(S.me, m, S.trust.get(m.id)); }
     await checkKeys(); await rebuildVerification(); renderThread();
     return S.keyWarn.length === 0;
   }
@@ -559,7 +578,7 @@
   async function renderInfo() {
     const c = S.cur, info = $('#info');
     const e2e = c.mode === 'e2e';
-    const fps = e2e ? await Promise.all(c.members.map(async (m) => [m.id, await E2E.fingerprint(m.public_key)])) : [];
+    const fps = e2e ? await Promise.all(c.members.map(async (m) => [m.id, await E2E.fingerprint(m)])) : [];
     const fp = Object.fromEntries(fps);
     const isOwner = c.my_role === 'owner';
     info.innerHTML = `<div class="row"><h2 class="grow">${c.type === 'group' ? 'Group info' : 'Chat info'}</h2><button class="icon" id="info-x" aria-label="Close">✕</button></div>
