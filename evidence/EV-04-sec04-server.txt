@@ -1,0 +1,56 @@
+SEC-04, phase server, messenger v1 a9bb424, 2026-11-27T17:50:08.116Z
+   HARNESS: cleared throttle rows
+
+## T-04.3 server refuses replayed, reordered, stale, unsigned, forged and tampered messages (criteria 2, 3)
+   users s4a_mwza139g, s4b_mwza139g, s4c_mwza139g with keys made in Node; e2e chats 11 (A-B) and 12 (A-C)
+   ok  valid message, counter 1 (control): 201 {"message":{"id":32,"chat_id":11,"encrypted":true,"sender":{"id":23,"username":"s4a_mwza139g","displ
+   ok  exact replay of the same request: 409 {"error":"Replayed or out-of-order message","code":"bad_counter","next_counter":2}
+   ok  valid message, counter 5 (gaps allowed): 201 {"message":{"id":33,"chat_id":11,"encrypted":true,"sender":{"id":23,"username":"s4a_mwza139g","displ
+   ok  new message signed with a lower counter 3: 409 {"error":"Replayed or out-of-order message","code":"bad_counter","next_counter":6}
+   ok  timestamp 15 minutes old: 400 {"error":"Message timestamp is out of range; check your clock"}
+   ok  timestamp 15 minutes ahead: 400 {"error":"Message timestamp is out of range; check your clock"}
+   ok  no signature: 400 {"error":"Message signature is required"}
+   ok  signed with another key (attacker): 400 {"error":"Invalid message signature","code":"bad_signature"}
+   ok  ciphertext changed after signing: 400 {"error":"Invalid message signature","code":"bad_signature"}
+   ok  wrapped key swapped after signing: 400 {"error":"Invalid message signature","code":"bad_signature"}
+   ok  message signed for chat 11 posted to chat 12: 400 {"error":"Invalid message signature","code":"bad_signature"}
+   ok  no wrapped key for the other member: 409 {"error":"Chat membership changed; re-encrypting is required","code":"members_changed"}
+   ok  B posts A's signed message as his own: 400 {"error":"Invalid message signature","code":"bad_signature"}
+   ok  A signs with senderId of B: 400 {"error":"Invalid message signature","code":"bad_signature"}
+   ok  signature fields in a standard chat: 404 {"error":"Chat not found"}
+   ok  valid edit of message 1 (control): 200 {"message":{"id":32,"chat_id":11,"encrypted":true,"sender":{"id":23,"username":"s4a_mwza139g","displ
+   ok  the same edit replayed: 409 {"error":"Replayed or out-of-order message","code":"bad_counter","next_counter":9}
+   ok  edit signed for message 1 applied to message 2: 400 {"error":"Invalid message signature","code":"bad_signature"}
+   ok  a new-message signature used as an edit: 400 {"error":"Invalid message signature","code":"bad_signature"}
+   ok  new message signed as an edit: 400 {"error":"Invalid message signature","code":"bad_signature"}
+   B reads message 32: fields id, chat_id, encrypted, sender, body, reply_to, edited_at, deleted, created_at, counter, signed_at, sig, reactions, attachments, pinned; signature verifies with A's published key: true; B decrypts: {"t":"first (edited)","a":[]}
+   DB row of message 32 contains the plaintext "first": false; starts {"v":2,"iv":"Hg3jrNiZhpT1huoi","ct":"5Ipa2BZUfDJxFPuhMEK7n6N...
+>> T-04.3: PASS (17 forged, replayed, reordered, stale, tampered, cross-chat and mis-attributed messages and edits refused; the receiver can verify and decrypt the valid ones)
+
+## T-04.7 changing your keys needs re-authentication (criterion 5)
+   ok  PUT /api/me/key without a password: 400 {"error":"Password is incorrect"}
+   ok  PUT /api/me/key with a wrong password: 400 {"error":"Password is incorrect"}
+   ok  MFA user: right password, no code: 400 {"error":"Invalid authentication code"}
+   ok  MFA user: right password, wrong code: 400 {"error":"Invalid authentication code"}
+   ok  MFA user: right password and code (control): 200 {"ok":true,"changed":false,"fingerprint":"526D 1DAB FD65 4C4A 3286 D6DF 062D 2224 E34A A514 8225 5EE
+   4 more wrong passwords on PUT /api/me/key (6 failures in all with the 2 above): 400, 400, 400, 429; then the right password: 429 {"error":"Too many failed attempts. Try again later."} [Retry-After 60]
+   HARNESS: cleared throttle rows
+   ok  1024-bit RSA: 400 {"error":"Encryption key must be at least 2048 bits"}
+   ok  P-384 signing key: 400 {"error":"Invalid signing key"}
+   ok  P-256 point not on the curve: 400 {"error":"Invalid signing key"}
+   ok  a private key sent as the public key: 200 {"ok":true,"changed":false,"fingerprint":"9972 3CEC 865B 450F 63BD 4AA4 7665 B0C1 9E92 48C2 25CE 73F
+      stored public key has a private part "d": false
+>> T-04.7: PASS (no password, wrong password, missing or wrong MFA code all refused; failures lock the account; weak or invalid keys refused; private parts never stored)
+
+## T-04.8 key changes are logged and announced (criterion 5)
+   A replaces her keys: 200 {"ok":true,"changed":true,"fingerprint":"75F1 F4CD 98DF 4D4E FB20 BD3E 2EAF 53C7 2C4A 747A 489E DEED
+   key_events rows for A 1 -> 2; latest: changed, old 9972 3CEC 865B 450F..., new 75F1 F4CD 98DF 4D4E..., ip ::1
+   B's socket got 1 notification event(s); B's notifications: {"notifications":[{"id":8,"type":"key_changed","data":{"user_id":23,"username":"s4a_mwza139g","display_name":"s4a_mwza139g","old_fingerprint":"9972 3C
+   C (also a chat peer) has a key_changed notification: true
+   publishing the same keys again: 200 {"ok":true,"changed":false,"fingerprint":"75F1 F4CD 98DF 4D4E FB20 BD3E 2EAF 53C7 2C4A 747A 489E DEE (no event)
+>> T-04.8: PASS (a key change writes key_events (old and new fingerprint, IP, time) and notifies every chat peer, live and stored)
+
+## Summary
+T-04.3    PASS
+T-04.7    PASS
+T-04.8    PASS

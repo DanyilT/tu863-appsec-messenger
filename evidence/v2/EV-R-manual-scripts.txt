@@ -1,0 +1,18 @@
+== f16-register.sh against v2 limits instance (http://localhost:3007, default REGISTER_IP_PER_HOUR=5), 2026-11-29T03:02:29Z
+1 reg1795921350_1 X-Forwarded-For 10.66.0.1 -> 201 {"user":{"id":13,"username":"reg1795921350_1","display_name":"reg1795921350_1","bio":"","s
+2 reg1795921350_2 X-Forwarded-For 10.66.0.2 -> 429 {"error":"Too many new accounts from this network. Try again later."}
+3 reg1795921350_3 X-Forwarded-For 10.66.0.3 -> 429 {"error":"Too many new accounts from this network. Try again later."}
+4 reg1795921350_4 X-Forwarded-For 10.66.0.4 -> 429 {"error":"Too many new accounts from this network. Try again later."}
+5 reg1795921350_5 X-Forwarded-For 10.66.0.5 -> 429 {"error":"Too many new accounts from this network. Try again later."}
+6 reg1795921351_6 X-Forwarded-For 10.66.0.6 -> 429 {"error":"Too many new accounts from this network. Try again later."}
+7 reg1795921351_7 X-Forwarded-For 10.66.0.7 -> 429 {"error":"Too many new accounts from this network. Try again later."}
+8 reg1795921351_8 X-Forwarded-For 10.66.0.8 -> 429 {"error":"Too many new accounts from this network. Try again later."}
+
+== f12-race.sh against v2 main instance (http://localhost:3005), 2026-11-29T03:02:31Z
+account race_1795921351, chat 14, image 3417458 bytes, 30 uploads in parallel
+  20 201
+  10 429
+limit: 20 per minute. More than 20 x 201 = limit bypassed (F-12).
+register:::1|5|2026-11-29 03:46:50
+13
+(the counter includes 4 accounts registered by sec05.mjs quota on this instance earlier in the same hour: 4 + 1 = 5, the limit)

@@ -1,0 +1,26 @@
+SEC-02 raw checks, v1 a9bb424, 2026-11-27T17:26:49Z
+
+T-02.10 Socket.IO polling handshake (curl, no cookie): the server's Origin check
+  Origin: http://localhost:3001        -> 0{"sid":"<id>","upgrades":["websocket"],"pingInterval":25000,"pingTimeout":20000,"maxPaylo
+
+  Origin: http://evil.localhost:8000   -> {"code":4,"message":"Origin not allowed"}  [HTTP 403]
+  Origin: null                         -> {"code":4,"message":"Origin not allowed"}  [HTTP 403]
+  Sec-Fetch-Site: cross-site           -> {"code":4,"message":"Origin not allowed"}  [HTTP 403]
+  Sec-Fetch-Site: same-origin          -> 0{"sid":"<id>","upgrades":["websocket"],"pingInterval":25000,"pingTimeout":20000,"maxPaylo
+
+  (no Origin header)                   -> 0{"sid":"<id>","upgrades":["websocket"],"pingInterval":25000,"pingTimeout":20000,"maxPaylo
+
+
+F-06 root cause: src/lib/sessions.js revokeUser()
+
+/** Delete every session of the user except `keepSid`, and cut their sockets immediately. */
+function revokeUser(userId, keepSid = null) {
+  const rows = db.prepare('SELECT sid FROM sessions WHERE user_id = ? AND sid IS NOT ?').all(userId, keepSid);
+  db.prepare('DELETE FROM sessions WHERE user_id = ? AND sid IS NOT ?').run(userId, keepSid);
+  // also remove "pending MFA" sessions that name this user
+  if (keepSid === null) bus.disconnectUser(userId); else bus.disconnectUserExcept(userId, keepSid);
+  return rows.length;
+}
+
+Pending-MFA sessions keep the user only inside the JSON (sess.pendingMfa.userId); the sessions.user_id column is NULL, so 'DELETE FROM sessions WHERE user_id = ?' does not reach them:
+5

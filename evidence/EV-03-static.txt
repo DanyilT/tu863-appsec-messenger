@@ -1,0 +1,42 @@
+SEC-03 static checks, v1 a9bb424, 2026-11-27T17:42:14Z
+
+Criterion 1: which route handlers call the policy module (policy.*, the load/guard/loadMsg loaders, requireAction at handler or router level)
+  80 routes in src/routes; 25 never call the policy module:
+    auth.js:17  POST /register
+    auth.js:31  POST /login
+    auth.js:61  POST /mfa
+    auth.js:87  POST /logout
+    chats.js:48  GET /
+    contacts.js:15  GET /
+    me.js:25  GET /
+    me.js:27  PATCH /
+    me.js:37  POST /avatar
+    me.js:48  DELETE /avatar
+    me.js:64  GET /sessions
+    me.js:65  POST /sessions/revoke-others
+    me.js:66  DELETE /sessions/:id
+    me.js:81  POST /mfa/enable
+    me.js:138  GET /key-events
+    me.js:140  GET /notifications
+    me.js:143  POST /notifications/read
+    pages.js:9  GET /login
+    pages.js:10  GET /register
+    pages.js:11  GET /
+    pages.js:12  GET /people
+    pages.js:13  GET /profile
+    pages.js:14  GET /u/:username
+    users.js:17  GET /search
+    users.js:36  DELETE /:id/block
+
+  Most of the 25 act only on the signed-in user (req.user), or are login, registration or public pages. Three deal with other users and repeat the block rule themselves instead of asking the policy:
+    pages.js:14 GET /u/:username   inline contacts.isBlocked() check (the policy has a 'user.view' rule for this, used by GET /api/users/:id)
+    users.js:17 GET /search        SQL filter 'id NOT IN (SELECT blocker_id FROM blocks ...)' in models/users.js search()
+    users.js:36 DELETE /:id/block  only deletes the caller's own block row:
+      44:function unblock(me, other) { db.prepare('DELETE FROM blocks WHERE blocker_id = ? AND blocked_id = ?').run(me, other); }
+  Tests T-03.5 showed all three behave correctly today.
+
+  The rule written for these routes is never used:
+    178:  'me.manage': () => true, // actor == subject; every handler only touches req.user
+    uses outside policy.js: 0
+
+  So the default for a route is 'allowed for any signed-in user' (router.use(requireAuth)); deny-by-default applies per policy action, not per route.

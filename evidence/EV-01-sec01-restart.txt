@@ -1,0 +1,11 @@
+SEC-01 tests, phase restart, messenger v1 a9bb424, 2026-11-27T17:15:12.503Z, base http://localhost:3001
+
+## T-01.9 part C: after a server restart (lock expires 2026-11-27T17:17:03.761Z)
+   correct password right after the restart: 429 {"error":"Too many failed attempts. Try again later."} [Retry-After 112]
+   waiting 113 s for the lock to end
+   5 more wrong after the previous lock ended: 401, 401, 401, 401, 401, 429(RA 240); DB lock_level 3, locked for 240 s
+>> T-01.9c: PASS (lock survived the restart; the third lock lasts 4 minutes (1, 2, 4))
+   HARNESS: cleared 1 IP throttle row(s)
+
+## Summary
+T-01.9c  PASS

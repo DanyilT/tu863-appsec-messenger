@@ -1,0 +1,29 @@
+sec04.mjs phases for the v2 rerun of T-04.9 and T-04.11 (against the v2 checkout, BASE=http://localhost:3005, STATE in a temporary folder)
+The header says "messenger v1" because the script prints that label; the commit 95519d4 is v2.
+
+SEC-04, phase peer-setup, messenger v1 95519d4, 2026-11-29T21:13:07.009Z
+   registered e4a_mx2c5twh (browser user) and e4b_mx2c5twh (Node peer); e4b_mx2c5twh publishes keys: 200
+
+## Summary
+SEC-04, phase peer-chat, messenger v1 95519d4, 2026-11-29T21:14:16.520Z
+   e4b_mx2c5twh opens an e2e DM with e4a_mx2c5twh: 201 {"chat":{"id":16,"type":"direct","mode":"e2e","name":null,"description":"","picture":null,"owner_id"
+   text message: 201
+   image upload 201 (attachment 95, 520 encrypted bytes); image message: 201
+
+## Summary
+SEC-04, phase peer-read, messenger v1 95519d4, 2026-11-29T21:14:42.162Z
+   message 265 from e4a_mx2c5twh (browser): signature valid true; decrypted by the Node peer: {"t":"Reply typed in the browser on v2 77","a":[]}; DB row contains that text: false
+   rows in the chat with any plaintext from either side: 0
+>> T-04.9: PASS (browser messages are signed with its published key and decrypt for the peer; the DB holds only ciphertext)
+
+## Summary
+T-04.9    PASS
+SEC-04, phase tamper-blob, messenger v1 95519d4, 2026-11-29T21:14:52.532Z
+   HARNESS (malicious server): flipped byte 20 of attachment 95 on disk (~app/uploads/files/9e9f8297f3b4f5c1ec691e6055316fbe)
+
+## Summary
+(second run of tamper-blob: flips the same byte back, undoing the HARNESS change)
+SEC-04, phase tamper-blob, messenger v1 95519d4, 2026-11-29T21:15:23.519Z
+   HARNESS (malicious server): flipped byte 20 of attachment 95 on disk (~app/uploads/files/9e9f8297f3b4f5c1ec691e6055316fbe)
+
+## Summary

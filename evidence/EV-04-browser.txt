@@ -1,0 +1,87 @@
+SEC-04 browser tests, messenger v1 a9bb424, 2026-11-27, Chromium 156 at http://localhost:3001
+Browser user: e4a_mwza2cr4 (id 27). Peer: e4b_mwza2cr4 (id 28), played by sec04.mjs (Node, own implementation of the documented protocol).
+Steps marked UI were done by clicking in the app; steps marked CONSOLE ran inspection code in the page.
+
+## T-04.10 (part) backup passphrase in the key-creation dialog (UI)
+   11-character passphrase "elevenchars": refused, "The backup passphrase must be at least 12 characters" (screenshot EV-04.10a)
+   keys then created with "Skip the backup" ticked (no file download in the test browser); profile shows "Your key fingerprint"
+
+## T-04.1 private keys are non-extractable (CONSOLE, after creating keys in the UI)
+   IndexedDB record fields: userId, v, encPriv, signPriv, encPub, signPub, extractable, createdAt
+   encPriv: private RSA-OAEP, extractable false, usages [decrypt]
+   signPriv: private ECDSA P-256, extractable false, usages [sign]   (a separate signing pair)
+   crypto.subtle.exportKey('jwk' | 'pkcs8', encPriv): refused, InvalidAccessError: key is not extractable
+   crypto.subtle.exportKey('jwk' | 'pkcs8', signPriv): refused, InvalidAccessError: key is not extractable
+   crypto.subtle.wrapKey('jwk', signPriv, AES-KW key): refused, InvalidAccessError
+   the public halves in IndexedDB match what the server publishes: true
+>> T-04.1: PASS
+
+## Interoperability (UI): the Node peer opened e2e chat 13 and sent a text and an encrypted 160x90 PNG (sec04.mjs peer-chat)
+   browser shows "Hello from the Node peer mwza3cec" 🔏 and "An encrypted image" with the decrypted picture 🔏 (screenshot EV-04.9a)
+   browser user types "Reply typed in the browser 42" and clicks Send (UI)
+
+## T-04.9 the server only stores ciphertext
+   Node peer (sec04.mjs peer-read): signature of message 36 valid with e4a's published key; decrypted {"t":"Reply typed in the browser 42","a":[]}
+   rows 34, 35, 36 of chat 13 hold {"v":2,"iv":...,"ct":...,"keys":...}; plaintext of either side found in: messages table 0, raw messenger.db 0, -wal 0, -shm 0
+   stored image blob starts c418 d74d 6b10 ad34 ... (no PNG header: ciphertext)
+>> T-04.9: PASS
+
+## T-04.6 safety number (UI + Node)
+   browser "Verify" dialog: 66824 49079 57571 87118 39871 09520 54531 40676 94433 32522 04823 64643 (screenshot EV-04.6)
+   Node peer side, computed independently from the published keys: 66824 49079 57571 87118 39871 09520 54531 40676 94433 32522 04823 64643 (identical)
+   "Numbers match: mark verified" -> "✅ You marked this contact as verified."; chat info shows "✔ VERIFIED"
+   NOTE: the chat info panel lists both participants as "No keys yet" although both have published keys (chat.js:562 passes m.public_key to E2E.fingerprint(), which expects the user object) -> F-09
+>> T-04.6: PASS (note F-09)
+
+## T-04.2 tampering by the server is caught by the receiver
+   HARNESS flipped one ciphertext bit of message 34 -> reload: "⛔ This message failed verification (invalid signature) and was hidden." (screenshot EV-04.2a)
+   message 34 restored -> 🔏 again
+   HARNESS re-attributed message 35 (peer, counter 2) to e4a -> reload: message 35 "⛔ ... (invalid signature) and was hidden."
+      side effect: e4a's genuine message 36 (counter 1) was ALSO hidden: "⛔ ... (counter went backwards (reordered message))", because the
+      client's sequence check counts the forged message that had already failed its signature -> F-10
+   message 35 restored -> all three 🔏
+>> T-04.2: PASS (note F-10)
+
+## T-04.3 (client) reordered message
+   HARNESS inserted message 37, correctly signed by the peer, with counter 0 below the last used 2 -> reload:
+   "⛔ This message failed verification (counter went backwards (reordered message)) and was hidden." (screenshot EV-04.3b); other messages 🔏
+>> T-04.3 client side: PASS (message 37 removed afterwards)
+
+## T-04.4 the server swaps the peer's public keys (no key_events row, no notification)
+   reload: red bar "e4b_mwza2cr4's encryption keys have changed. You cannot send end-to-end messages to them until you review and accept the new key."
+   typed "This must not reach the attacker", clicked Send (UI): the "Verify" dialog opens with "Previously trusted fingerprint EFA9 55BF ...",
+   "New key fingerprint 3B96 CC26 ...", new safety number 12145 65729 ...; only "Accept new key" or "Close" (screenshot EV-04.4a)
+   Close -> toast "Review and accept the new key before sending"; DB: no new message from e4a (still only 36)
+   the attacker posts as the peer with a message signed by the swapped-in key: server 201 (it verifies against the key it publishes)
+   browser (live): "FORGED by the server: send your bank details mwza64z4" is SHOWN with a small "⚠ unverified" badge
+      (title "Not verified: the sender's key changed since you trusted it"), while the peer's two GENUINE earlier messages are now
+      HIDDEN as "⛔ ... failed verification (invalid signature)" because they are checked against the swapped key (screenshot EV-04.4b) -> F-11
+      SECURITY.md says old messages under a changed key "show as unverified"; observed: hidden as invalid
+>> T-04.4: PASS for sending (criterion 4); FINDING F-11 for receiving (criterion 2)
+
+## T-04.5 a new browser (pins cleared: IndexedDB stores "known" and "seen" emptied, private keys kept, as after importing a backup)
+   pins before: [{"k":"27:28","fp":"EFA955BF7A1DE0CC","verified":true}]
+   reload: no warning bar; the forged message shows with 🔏 like a verified message and is the chat-list preview; genuine messages hidden (screenshot EV-04.5)
+   sending now would wrap the message key for the attacker's key without any warning
+>> T-04.5: limitation confirmed (trust on first use per browser, documented in SECURITY.md); worse in practice because of F-11
+   CLEAN-UP: the peer's real keys restored, forged message 38 deleted, pins reset; all messages 🔏 again, image decrypts (160x90)
+
+## T-04.11 attachment integrity
+   HARNESS flipped byte 20 of the encrypted image on disk (attachment 5)
+   first reload still showed the picture: the browser served its cached copy (Cache-Control: private, max-age=3600)
+   after a cache-bypassing fetch (served SHA-256 47864EDC... vs signed 91070BBA...) and reload: "🔒 Could not decrypt image" (screenshot EV-04.11)
+   attachment response headers: application/octet-stream; Content-Disposition: attachment; filename="encrypted.bin"; CSP sandbox; nosniff; X-Frame-Options DENY
+>> T-04.11: PASS
+
+## T-04.10 key backup (CONSOLE, the app's own E2E.makeBackup / readBackup with freshly generated keys)
+   11-character passphrase: refused "The backup passphrase must be at least 12 characters" (also in the UI, EV-04.10a)
+   header: {"app":"messenger-e2e-backup","v":2,"kdf":{"name":"PBKDF2","hash":"SHA-256","iterations":600000,"salt":16 bytes},"cipher":{"name":"AES-GCM","iv":12 bytes}}
+   private key material in clear in the file: false; make 127 ms, read 100 ms (Chromium)
+   right passphrase: accepted, keys restored
+   wrong passphrase: refused "Wrong passphrase, or the backup was modified"
+   iterations 1000: refused "unsupported or weak key-derivation settings"; kdf hash SHA-1: refused (same)
+   iterations 700000 (allowed value but header changed): refused (header is authenticated data)
+   salt replaced / cipher IV replaced / one data character changed: refused "Wrong passphrase, or the backup was modified"
+   version 1: refused "Unsupported backup version (1)"; not JSON: refused "Not a valid backup file"
+   note: only the length is checked; "aaaaaaaaaaaa" would be accepted (the criterion asks for length only)
+>> T-04.10: PASS

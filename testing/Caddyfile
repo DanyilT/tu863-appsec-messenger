@@ -1,0 +1,11 @@
+# HTTPS in front of messenger v1 (port 3001) for the cookie, HSTS and proxy-header tests.
+# Caddy's own local CA signs the certificate. Open the site through Burp's browser.
+{
+	skip_install_trust
+	admin off
+}
+
+https://localhost:8443 {
+	tls internal
+	reverse_proxy localhost:3001
+}

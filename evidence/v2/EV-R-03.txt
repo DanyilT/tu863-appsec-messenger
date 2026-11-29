@@ -1,0 +1,207 @@
+SEC-03 tests, messenger v1 51e3c26, 2026-11-29T02:46:50.760Z, http://localhost:3005
+   HARNESS: removed 0 anonymous session rows and all throttle rows left by earlier runs
+
+## T-03.9 anonymous visitors and plain users (criteria 1, 4)
+   ok  anonymous GET /api/me: 401 {"error":"Not authenticated"}
+   ok  anonymous PATCH /api/me: 401 {"error":"Not authenticated"}
+   ok  anonymous POST /api/me/password: 401 {"error":"Not authenticated"}
+   ok  anonymous GET /api/me/sessions: 401 {"error":"Not authenticated"}
+   ok  anonymous POST /api/me/mfa/setup: 401 {"error":"Not authenticated"}
+   ok  anonymous PUT /api/me/key: 401 {"error":"Not authenticated"}
+   ok  anonymous GET /api/me/notifications: 401 {"error":"Not authenticated"}
+   ok  anonymous DELETE /api/me: 401 {"error":"Not authenticated"}
+   ok  anonymous GET /api/users/search?q=al: 401 {"error":"Not authenticated"}
+   ok  anonymous GET /api/users/3: 401 {"error":"Not authenticated"}
+   ok  anonymous POST /api/users/3/block: 401 {"error":"Not authenticated"}
+   ok  anonymous DELETE /api/users/3/block: 401 {"error":"Not authenticated"}
+   ok  anonymous GET /api/contacts: 401 {"error":"Not authenticated"}
+   ok  anonymous POST /api/contacts/request: 401 {"error":"Not authenticated"}
+   ok  anonymous GET /api/chats: 401 {"error":"Not authenticated"}
+   ok  anonymous POST /api/chats: 401 {"error":"Not authenticated"}
+   ok  anonymous GET /api/chats/1: 401 {"error":"Not authenticated"}
+   ok  anonymous GET /api/chats/1/messages: 401 {"error":"Not authenticated"}
+   ok  anonymous POST /api/chats/1/messages: 401 {"error":"Not authenticated"}
+   ok  anonymous DELETE /api/chats/3: 401 {"error":"Not authenticated"}
+   ok  anonymous PATCH /api/messages/1: 401 {"error":"Not authenticated"}
+   ok  anonymous POST /api/messages/1/reactions: 401 {"error":"Not authenticated"}
+   ok  anonymous GET /api/attachments/1: 401 {"error":"Not authenticated"}
+   ok  anonymous POST /api/reports: 401 {"error":"Not authenticated"}
+   ok  anonymous GET /api/moderation/reports: 401 {"error":"Not authenticated"}
+   ok  anonymous GET /api/admin/users: 401 {"error":"Not authenticated"}
+   ok  anonymous PUT /api/admin/users/3/role: 401 {"error":"Not authenticated"}
+   ok  anonymous page /: 302 -> /login
+   ok  anonymous page /people: 302 -> /login
+   ok  anonymous page /profile: 302 -> /login
+   ok  anonymous page /u/alice: 302 -> /login
+   ok  anonymous page /moderation: 302 -> /login
+   ok  anonymous page /admin: 302 -> /login
+   ok  alice (user) GET /api/moderation/reports: 403 {"error":"Forbidden"}
+   ok  alice (user) POST /api/moderation/reports/1/dismiss: 403 {"error":"Forbidden"}
+   ok  alice (user) POST /api/moderation/reports/1/suspend: 403 {"error":"Forbidden"}
+   ok  alice (user) GET /api/admin/stats: 403 {"error":"Forbidden"}
+   ok  alice (user) GET /api/admin/users: 403 {"error":"Forbidden"}
+   ok  alice (user) GET /api/admin/users/4: 403 {"error":"Forbidden"}
+   ok  alice (user) PUT /api/admin/users/3/role: 403 {"error":"Forbidden"}
+   ok  alice (user) POST /api/admin/users/4/suspend: 403 {"error":"Forbidden"}
+   ok  alice (user) DELETE /api/admin/users/8: 403 {"error":"Forbidden"}
+   ok  alice (user) DELETE /api/admin/groups/4: 403 {"error":"Forbidden"}
+   ok  alice (user) page /moderation: 403 <!doctype html> <html lang="en"> <head> <meta charset="utf-8"> <meta name="viewport" content="width=
+   ok  alice (user) page /admin: 403 <!doctype html> <html lang="en"> <head> <meta charset="utf-8"> <meta name="viewport" content="width=
+>> T-03.9: PASS (27 API routes and 6 pages refused to anonymous visitors (401, pages redirect to /login); 12 staff routes and pages refused to a plain user (403))
+
+## T-03.1 IDOR: carol swaps in IDs from the alice-bob DM (chat 1) (criterion 2)
+   set-up: alice uploads an image to chat 1 (201, attachment 1) and sends it (201, message 18); bob reads it: 200
+   ok  GET /api/chats/1: real 404 {"error":"Chat not found"} | non-existent 404 (same body)
+   ok  PATCH /api/chats/1: real 404 {"error":"Chat not found"} | non-existent 404 (same body)
+   ok  POST /api/chats/1/members: real 404 {"error":"Chat not found"} | non-existent 404 (same body)
+   ok  DELETE /api/chats/1/members/3: real 404 {"error":"Chat not found"} | non-existent 404 (same body)
+   ok  PUT /api/chats/1/members/3/role: real 404 {"error":"Chat not found"} | non-existent 404 (same body)
+   ok  POST /api/chats/1/leave: real 404 {"error":"Chat not found"} | non-existent 404 (same body)
+   ok  POST /api/chats/1/transfer: real 404 {"error":"Chat not found"} | non-existent 404 (same body)
+   ok  DELETE /api/chats/1: real 404 {"error":"Chat not found"} | non-existent 404 (same body)
+   ok  PUT /api/chats/1/mute: real 404 {"error":"Chat not found"} | non-existent 404 (same body)
+   ok  POST /api/chats/1/read: real 404 {"error":"Chat not found"} | non-existent 404 (same body)
+   ok  GET /api/chats/1/messages: real 404 {"error":"Chat not found"} | non-existent 404 (same body)
+   ok  GET /api/chats/1/pins: real 404 {"error":"Chat not found"} | non-existent 404 (same body)
+   ok  GET /api/chats/1/search?q=at: real 404 {"error":"Chat not found"} | non-existent 404 (same body)
+   ok  POST /api/chats/1/messages: real 404 {"error":"Chat not found"} | non-existent 404 (same body)
+   ok  PATCH /api/messages/18: real 404 {"error":"Message not found"} | non-existent 404 (same body)
+   ok  DELETE /api/messages/18: real 404 {"error":"Message not found"} | non-existent 404 (same body)
+   ok  POST /api/messages/18/reactions: real 404 {"error":"Message not found"} | non-existent 404 (same body)
+   ok  PUT /api/messages/18/pin: real 404 {"error":"Message not found"} | non-existent 404 (same body)
+   ok  DELETE /api/messages/18/pin: real 404 {"error":"Message not found"} | non-existent 404 (same body)
+   ok  GET /api/attachments/1: real 404 {"error":"File not found"} | non-existent 404 (same body)
+   ok  POST /api/reports: real 404 {"error":"Message not found"} | non-existent 404 (same body)
+   ok  POST /api/chats/1/uploads (multipart upload): real 404 | non-existent 404 (same body)
+   ok  POST /api/chats/1/picture (group picture): real 404 | non-existent 404 (same body)
+   ok  carol sends in her own chat 2 with attachmentIds [1] and replyTo 18: 201; attachments [], reply null; attachment afterwards for carol: 404
+   ok  unsent upload in group 3: carol (member) 404, alice (uploader) 200; after sending, carol 200
+   ok  bob (group admin) edits / deletes alice's message 20 in group 3: 403 / 403
+   chat 1 rows (messages, members, pins, reactions) unchanged after the attempts: true
+>> T-03.1: PASS (23 chat, message and attachment routes give carol 404 with the same body as a non-existent ID; nothing changed; foreign attachment and reply IDs are not linked; unsent uploads stay private)
+
+## T-03.2 existing chat vs non-existent chat, timing (criterion 2)
+   GET /api/chats/1/messages vs /api/chats/999999/messages, 25 each: medians 0.92 ms vs 0.91 ms
+>> T-03.2: PASS (same status and body (T-03.1); median difference 0.00 ms)
+
+## T-03.8 socket events for a chat you are not in (criteria 1, 2)
+   control: alice (member) types in chat 1 -> bob gets 1 typing event(s)
+   carol emits typing and chat:read for chat 1 and tries join/subscribe events -> bob gets 0 typing, 0 receipt event(s)
+   alice sends in chat 1 -> bob gets 1 message:new, carol gets 0
+>> T-03.8: PASS (non-member typing and read events are dropped; unknown events have no handler; no messages reach a non-member socket)
+
+## T-03.3 group roles: owner, group admin, member (criterion 3)
+   ok  alice creates group 5 with bob, dave, erin: 201 {"chat":{"id":5,"type":"group","mode":"standard","name":"T-03.3 mx18n5ni","description":"","picture"
+   ok  alice makes bob a group admin: 200 {"ok":true}
+   dave (member):
+   ok    POST /api/chats/5/members: 403 {"error":"Only the group owner or admins can do that"}
+   ok    DELETE /api/chats/5/members/7: 403 {"error":"Only the group owner or admins can do that"}
+   ok    PUT /api/chats/5/members/7/role: 403 {"error":"Only the group owner or admins can do that"}
+   ok    PATCH /api/chats/5: 403 {"error":"Only the group owner or admins can do that"}
+   ok    DELETE /api/chats/5: 403 {"error":"Only the owner can delete the group"}
+   ok    POST /api/chats/5/transfer: 403 {"error":"Only the owner can transfer ownership"}
+   bob (group admin):
+   ok    DELETE /api/chats/5/members/3 (owner-only): 403 {"error":"The owner cannot be removed"}
+   ok    PUT /api/chats/5/members/3/role (owner-only): 403 {"error":"The owner role cannot be changed; transfer ownership instead"}
+   ok    DELETE /api/chats/5 (owner-only): 403 {"error":"Only the owner can delete the group"}
+   ok    POST /api/chats/5/transfer (owner-only): 403 {"error":"Only the owner can transfer ownership"}
+   ok    PATCH name: 200 {"chat":{"id":5,"type":"group","mode":"standard","name":"renamed mx18n5ni","description":"","picture
+   ok    add carol: 200 {"chat":{"id":5,"type":"group","mode":"standard","name":"renamed mx18n5ni","description":"","picture
+   ok    remove carol: 200 {"ok":true}
+   INFO bob promotes dave to group admin: 200 {"ok":true} (allowed by design, SECURITY.md)
+   ok    bob demotes dave again (only the owner may): 403 {"error":"Only the owner can demote an admin"}
+   ok    bob removes dave, now an admin (only the owner may): 403 {"error":"Only the owner can remove an admin"}
+   alice (owner):
+   ok    leave while others are in the group: 400 {"error":"Transfer ownership before leaving, or delete the group"}
+   ok    remove dave: 200 {"ok":true}
+   removed member dave: chat:removed events 1, message:new after removal 0, GET messages 404
+   ok    delete the group: 200 {"ok":true}
+   ok    erin afterwards GET the group: 404 {"error":"Chat not found"}
+>> T-03.3: PASS WITH NOTE (members cannot manage; group admins cannot touch the owner, delete or transfer; removed members lose access and socket events; note: a group admin can promote others to admin but not undo it)
+
+## T-03.4 moderator limits, last admin, own role (criterion 4)
+   ok  mod GET /api/admin/users: 403 {"error":"Forbidden"}
+   ok  mod GET /api/admin/stats: 403 {"error":"Forbidden"}
+   ok  mod PUT /api/admin/users/8/role: 403 {"error":"Forbidden"}
+   ok  mod DELETE /api/admin/users/8: 403 {"error":"Forbidden"}
+   ok  mod PATCH /api/admin/users/8: 403 {"error":"Forbidden"}
+   ok  mod POST /api/admin/users/8/suspend: 403 {"error":"Forbidden"}
+   ok  mod POST /api/admin/users/8/unsuspend: 403 {"error":"Forbidden"}
+   ok  mod page /admin: 403 <!doctype html> <html lang="en"> <head> <meta charset="utf-8"> <meta name="viewport" content="width=
+   ok  mod suspends the admin through a report: 403 {"error":"You cannot suspend a user with an equal or higher role"}
+   ok  mod suspends himself through a report: 400 {"error":"You cannot suspend yourself"}
+   ok  mod suspends troll (a user) through a report: 200 {"ok":true}
+   ok  admin (the only admin) PUT /api/admin/users/1/role on himself: 400 {"error":"You cannot change your own role"}
+   ok  admin (the only admin) POST /api/admin/users/1/suspend on himself: 400 {"error":"You cannot suspend yourself"}
+   ok  admin (the only admin) DELETE /api/admin/users/1 on himself: 400 {"error":"Use your profile page to delete your own account"}
+   ok  admin (the only admin) DELETE /api/me on himself: 403 {"error":"The last administrator cannot delete their account"}
+   ok  admin promotes erin to admin: 200 {"ok":true}
+   ok  erin (admin) suspends the first admin: 200 {"ok":true}
+   ok  erin, now the only active admin, deletes her own account: 403 {"error":"The last administrator cannot delete their account"}
+   ok  erin demotes herself: 400 {"error":"You cannot change your own role"}
+   ok  admin demotes erin again: 200 {"ok":true}
+   roles afterwards: admin=admin, erin=user, mod=moderator, troll=user
+   (erin signs in again: the role changes revoked her sessions, as T-02.6 showed)
+>> T-03.4: PASS (moderators cannot reach admin routes or suspend staff; nobody changes, suspends or deletes themselves; the last active admin cannot leave)
+
+## T-03.6 request bodies are allow-listed (criterion 6)
+   ok  PATCH /api/me {"role":"admin"}: 400 {"error":"Unexpected field: role"}
+   ok  PATCH /api/me {"suspended_until":0}: 400 {"error":"Unexpected field: suspended_until"}
+   ok  PATCH /api/me {"mfa_enabled":1}: 400 {"error":"Unexpected field: mfa_enabled"}
+   ok  PATCH /api/me {"id":1}: 400 {"error":"Unexpected field: id"}
+   ok  PATCH /api/me {"email":"x@example.test"}: 400 {"error":"Unexpected field: email"}
+   ok  PATCH /api/me {"password_hash":"x"}: 400 {"error":"Unexpected field: password_hash"}
+   ok  PATCH /api/me {"display_name":"Alice","role":"admin"}: 400 {"error":"Unexpected field: role"}
+   ok  PATCH /api/me {"__proto__":{"role":"admin"}}: 400 {"error":"Unexpected field: __proto__"}
+   ok  PATCH /api/me {"constructor":{"prototype":{"role":"admin"}}}: 400 {"error":"Unexpected field: constructor"}
+   ok  POST /api/chats with owner_id: 400 {"error":"Unexpected field: owner_id"}
+   ok  POST /api/chats/1/messages with sender_id: 400 {"error":"Unexpected field: sender_id"}
+   ok  POST /api/contacts/request with status: 400 {"error":"Unexpected field: status"}
+   ok  POST /api/reports with status: 400 {"error":"Unexpected field: status"}
+   ok  bob sets his own group role to owner in group 3: 400 {"error":"role must be admin or member"}
+   ok  admin PATCH /api/admin/users/:erin with role (bypassing the role rules): 400 {"error":"Unexpected field: role"}
+   ok  register with role, mfa_enabled, suspended_until, id (no allow-list here): 201; stored {"role":"user","mfa_enabled":0,"suspended_until":null,"id":9}
+   alice in the DB afterwards: {"role":"user","email":"alice@example.test","suspended_until":null}; Object.prototype.role: undefined
+>> T-03.6: PASS (unknown fields rejected with 400 on every tested endpoint, including __proto__; register ignores extra fields)
+
+## T-03.7 moderators never get E2E ciphertext or keys (criterion 7)
+   alice publishes keys: 200; erin: 200
+   e2e chat 6 (201); HARNESS: inserted e2e message 23 from erin with marker ciphertext
+   ok  alice reports the e2e message: 400 {"error":"Messages in end-to-end encrypted chats cannot be reported: the server cannot read them. Re
+   HARNESS: inserted report 5 on the e2e message (as if filed before the rule); alice files user report 6 on erin and control report 7 on a standard message
+   mod views list, e2e report, user report: 200, 200, 200; e2e report snapshot null, context []; forbidden strings found: none
+   control: standard-chat report shows snapshot "Just opened them. The sidebar looks gre and 7 context messages
+   INFO any signed-in user (moderators too) can read public keys through GET /api/users/:id: true (public by design, not a moderation endpoint)
+   HARNESS: removed report 5
+>> T-03.7: PASS (e2e messages cannot be reported; a forced report on one shows no snapshot, no context and no keys; standard reports still show content)
+
+## T-03.5 blocked users (criterion 5)
+   before the block: bob's avatar 200, alice reads it 200, alice views bob 200
+   ok  bob blocks alice: 200 {"ok":true}
+   ok  alice messages bob in DM 1: 403 {"error":"You cannot message this user"}
+   ok  alice starts a new DM with bob (e2e mode): 403 {"error":"You cannot message this user"}
+   ok  alice starts a new DM with bob: 403 {"error":"You cannot message this user"}
+   ok  alice sends bob a contact request: 403 {"error":"You cannot send a request to this user"}
+   ok  alice creates a group with bob: 403 {"error":"One of the selected users cannot be added to groups by you"}
+   ok  alice adds bob to her group 7: 403 {"error":"That user cannot be added by you"}
+   ok  alice loads bob's avatar: 404 {"error":"File not found"}
+   ok  alice views bob's profile (API): 404 {"error":"User not found"}
+   ok  alice views bob's profile page: 404 <!doctype html> <html lang="en"> <head> <meta charset="utf-8"> <meta name="viewport" content="width=
+   ok  bob (the blocker) messages alice in DM 1: 403 {"error":"You cannot message this user"}
+   alice searches "bob": []
+   ok  alice types in DM 1 over the socket -> bob gets 0 typing event(s)
+   LIMITATION alice posts in group 3 where bob is a member: 201; bob can read it: true
+   LIMITATION carol (a group admin, not blocked) adds bob to alice's group 7: 200
+   (bob unblocks alice; alice deletes her test group)
+>> T-03.5: PASS WITH NOTE (every listed action refused in both directions over REST and the socket; note: blocked users still share group chats (documented limitation), and a third member can add the blocker to the blocked user's group)
+
+## Summary
+T-03.9    PASS
+T-03.1    PASS
+T-03.2    PASS
+T-03.8    PASS
+T-03.3    PASS WITH NOTE
+T-03.4    PASS
+T-03.6    PASS
+T-03.7    PASS
+T-03.5    PASS WITH NOTE

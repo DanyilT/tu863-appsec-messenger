@@ -1,0 +1,13 @@
+SEC-05, phase quota, messenger v1 a9bb424, 2026-11-27T18:03:59.111Z
+
+## T-05.7 (cont.) file-count and storage quota, on an instance started with UPLOAD_MAX_FILES=5 UPLOAD_QUOTA_BYTES=300000
+   6 small files: 201,201,201,201,201,413
+   200 kB then 150 kB (quota 300 kB): 201 {"attachments":[{"id":19," / 413 {"error":"Your upload storage quota is full"}
+>> T-05.7q: PASS (the sixth file and the storage overflow are refused with 413)
+   20 image uploads in parallel (file limit 5): 9 accepted
+   5 images of about 203 kB in parallel (storage quota 300 kB): 5 accepted, 5 files, 1017 kB stored
+>> T-05.7qp: FAIL (parallel requests: 9 of 20 files against a limit of 5; 1017 kB against a 300 kB quota (F-12))
+
+## Summary
+T-05.7q   PASS
+T-05.7qp  FAIL

@@ -1,0 +1,20 @@
+[
+ {
+  "RuleID": "generic-api-key",
+  "Description": "Detected a Generic API Key, potentially exposing access to various services and sensitive operations.",
+  "StartLine": 171,
+  "EndLine": 171,
+  "StartColumn": 71,
+  "EndColumn": 103,
+  "Match": "password: 'Rotated-Passphrase-77'",
+  "Secret": "Rotated-Passphrase-77",
+  "File": "tests/sec02.test.js",
+  "SymlinkFile": "",
+  "Commit": "58fcdd6056836f672b891c34dd2e49e2890cb1d2",
+  "Entropy": 3.5585186,
+  "Date": "2026-11-22T02:23:51Z",
+  "Message": "SEC-02: session management (timeouts, revocation, CSRF, hardened cookie)\n\n- 30 min idle / 12 h absolute lifetime enforced in the SQLite session store,\n  re-checked for Socket.IO on handshake, on every event and by a sweep timer\n- new session ID on login, MFA completion, password/MFA change; role change or\n  suspension revokes all of the user's sessions and cuts their sockets\n- Devices section on the profile page: list, revoke one, revoke all others\n- per-session synchroniser CSRF token on every POST/PUT/PATCH/DELETE,\n  Origin check on the Socket.IO handshake\n- cookie __Host-sid (Secure, HttpOnly, SameSite=Strict) over HTTPS, HSTS\n\nCo-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>",
+  "Tags": [],
+  "Fingerprint": "58fcdd6056836f672b891c34dd2e49e2890cb1d2:tests/sec02.test.js:generic-api-key:171"
+ }
+]

@@ -1,0 +1,39 @@
+T-00.2 feature click-through, v2 (commit 95519d4), 2026-11-29 21:30-21:35 UTC
+Browser: Chromium, http://localhost:3005 (REGISTER_IP_PER_HOUR=1000). Same steps as v1 (../EV-00.2-v1.txt),
+with fresh users fta_v2 and ftb_v2 registered in the UI, plus the seeded alice, mod and admin.
+
+| # | Feature | Steps | Result |
+|---|---|---|---|
+| 1 | Register | /register as fta_v2, then (signed out) as ftb_v2 | OK. Opening /register while signed in now goes back to the app (the F-16 change), so sign out first |
+| 2 | Log in, log out | Sign out; /login as each user, mod and admin (7 sign-ins) | OK |
+| 3 | Profile | fta: status and bio, Save profile | OK: "Profile saved" |
+| 4 | Avatar | fta: a 200x200 PNG through the picture input | OK: "Picture updated", stored as a .webp |
+| 5 | E2E keys | fta and ftb: Create keys (backup skipped) | OK |
+| 6 | Contact request | ftb: People, search "fta_v2", Add contact; fta: Accept | OK |
+| 7 | Standard chat | fta: New, Direct, Standard, ftb; send "Hello B, first message" | OK |
+| 8 | Edit | fta: ✏️, Save | OK: "(edited)", marked "edited" |
+| 9 | React | fta: 😊, 👍 | OK: "👍 1" |
+| 10 | Pin | fta: 📌 | OK: "1 pinned" bar |
+| 11 | Reply | fta: ↩, send a reply | OK: shown with the quoted message |
+| 12 | Search | fta: 🔍 "edited" | OK: 1 result (screenshot EV-R-00.2a) |
+| 13 | Uploads | fta: photo.png (240x120) and notes.txt in one message | OK: image shown (240x120), both files listed (EV-R-00.2b) |
+| 14 | E2E chat | fta: New, Direct, End-to-end, ftb; send two messages | OK: each shown once with 🔏 (v1 showed the first one twice and hidden: F-17 is fixed) |
+| 15 | E2E edit, react | fta: edit the second message, react 👍 on the first | OK: "edited" 🔏; "👍 1" |
+| 16 | E2E receive, reply | ftb: both messages 🔏 with the edit and reaction; reply "E2E reply from B" | OK: the reply shown once with 🔏 |
+| 17 | Group | fta: New, Group, Standard, "Feature test group" with ftb and alice; send "Hello group" | OK: 3 members |
+| 18 | Group roles | fta: Make admin ftb, Demote, Remove alice, Add members alice, Edit name | OK: ADMIN then member; 2 then 3 members; renamed (EV-R-00.2c) |
+| 19 | Standard receive, reply | ftb: the standard chat with edits, reaction, pin, reply and files; reply | OK |
+| 20 | Report | ftb: 🚩 on "Two files attached", reason "T-00.2 report test" | OK: "Report sent to moderators" |
+| 21 | Block | ftb: People, Contacts, Block | Same bug as v1 and v0: nothing happens, "Cannot read properties of null (reading 'appendChild')" at modal (common.js:73), because people.ejs has no #modal-root |
+| 21b | Block (chat info) | ftb: chat info, Block user, confirm | OK: "User blocked" |
+| 22 | Blocked user | fta: send "Message after being blocked" | OK (refused): "You cannot message this user" |
+| 23 | Moderation | mod: /moderation, report #310 with its context, Dismiss | OK: leaves the Open queue (EV-R-00.2d) |
+| 24 | Admin roles | admin: ftb_v2 to moderator, then back to user | OK: "Role updated" |
+| 25 | Suspend | admin: Suspend ftb_v2 1 day, then Unsuspend | OK: SUSPENDED, then active; audit log has every action (EV-R-00.2e) |
+| 26 | Unblock | ftb: People, Blocked, Unblock | OK: "Nobody blocked" |
+
+Regressions from the v2 fixes: none found. Every feature that worked on v1 works on v2, and F-17 (seen on v1 in this run) is gone.
+Defect still open (functional, since v0): the People page Block and Remove buttons do nothing (missing #modal-root in views/people.ejs).
+Blocking works from the chat info panel.
+Not covered here: MFA set-up and sign-in (tested in T-01.1 to T-01.6), the Devices list (T-02.5), key backup import (T-04.10),
+message delete, group transfer and delete, leaving a group.

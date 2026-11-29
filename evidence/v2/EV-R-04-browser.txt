@@ -1,0 +1,59 @@
+SEC-04 browser regression on v2 (commit 95519d4), 2026-11-29 02:47-02:56 UTC
+Browser: Chromium, http://localhost:3005 (v2, TRUST_PROXY unset).
+The other side is the Node implementation of the protocol in testing/scripts/sec04.mjs (STATE file in a temporary folder).
+Same steps as the v1 run in ../EV-04-browser.txt (T-04.2, T-04.4, T-04.5, T-04.6).
+
+## Set-up
+   sec04.mjs peer-setup: e4a_mx18p02n (browser user, id 14) and e4b_mx18p02n (Node peer, id 15); e4b publishes keys
+   browser: e4a signs in and creates keys (backup skipped)
+   sec04.mjs peer-chat: e4b opens e2e DM 10 and sends a signed text (27) and an encrypted image (28)
+   browser: both show 🔏 and the image decrypts; e4a sends three messages (29, 30, 31), all 🔏
+
+## F-17 (found here)
+   the first two messages e4a sent were each shown twice and hidden as "repeated counter (replayed message)":
+   the send response and the socket event both added them (addMessage checks, awaits, then pushes; the extra
+   IndexedDB work of the first-sight check in v2 widened that window). Same steps on v1 (http://localhost:3001,
+   e4a_mx18tn6t): message shown once, 🔏. Fixed in 95519d4 (check again after the await; pin state set once);
+   message 31, sent after the fix (full page reload), shown once with 🔏.
+
+## T-04.4 the server swaps e4b's keys and posts as e4b (sec04.mjs swap-keys, forge: message 32, server 201)
+   reload as e4a:
+     27, 28 (e4b, genuine, signed with the pinned key): shown, 🔏            (v1: hidden as "invalid signature")
+     32 (forged, signed with the swapped-in key): "⏸ This message is hidden because it is signed with a key you have
+        not accepted yet: review the sender's key"                         (v1: shown with "⚠ unverified")
+     warning bar: "e4b_mx18p02n's encryption keys have changed. Messages signed with the new key stay hidden ..."
+   e4a types a message and presses Enter: the review dialog opens (previously trusted fingerprint 66CF 5A74 ...,
+   new key fingerprint 1ED4 943F ...); closing it without accepting gives the toast "Review and accept the new key
+   before sending"; nothing is sent (DB: no new e4a row)
+   screenshots: v2/screenshots/EV-R-04.4a-forged-held-genuine-verified.jpg, EV-R-04.4b-send-blocked-review-dialog.jpg
+>> F-11 (a), (b): FIXED
+
+## T-04.5 new browser: IndexedDB stores "known" and "seen" cleared (private keys kept, as after a backup import), keys still swapped
+   reload as e4a:
+     27, 28: "⛔ failed verification (invalid signature)" (they do not match the key served now)
+     32 (forged): "⏸ hidden because its sender's key does not match their earlier messages: review the key"
+                                                                          (v1: forged shown with 🔏, as verified)
+     warning bar: "e4b_mx18p02n's key does not match their earlier messages here (2 of them fail its check) ..."
+   screenshot: v2/screenshots/EV-R-04.5-new-browser-key-mismatch-held.jpg
+>> F-11 (c): FIXED for a chat with history; a chat with no earlier messages still trusts the first key it sees
+   (trust on first use, documented)
+
+   sec04.mjs restore-keys (e4b's real keys back); still no pins in this browser
+   reload: the forged 32 now fails against the real key, so the first-sight check holds 27 until the key is reviewed;
+   the dialog: "This browser has not seen e4b_mx18p02n's key before, and 1 of their earlier messages in this chat
+   do not match it", fingerprint 66CF 5A74 ... (the real key, as pinned before); "Accept new key"
+   screenshot: v2/screenshots/EV-R-04.5b-first-sight-review-dialog.jpg
+   after accepting: 27, 28 🔏; 32 "⛔ invalid signature"; no warning bar
+
+## T-04.2 / F-10 an invalid message injected for e4a (HARNESS: message 28 re-attributed to e4a with counter 5, see EV-R-04-f10-harness.txt)
+   reload as e4a: 28 "⛔ failed verification (invalid signature)"; e4a's genuine 29, 30, 31 (counters 1-3, after it
+   by id) all still shown with 🔏                                         (v1: the genuine one was hidden as "counter
+                                                                           went backwards")
+   screenshot: v2/screenshots/EV-R-04.2-injected-rejected-genuine-kept.jpg
+>> F-10: FIXED (message 28 restored afterwards)
+
+## T-04.6 / F-09 chat info panel
+   Participants: e4a_mx18p02n (you) 3E49 248B BB83 ...; e4b_mx18p02n 66CF 5A74 3253 ... NOT VERIFIED, Verify...
+                                                                          (v1: "No keys yet" for both)
+   screenshot: v2/screenshots/EV-R-04.6-info-panel-fingerprints.jpg
+>> F-09: FIXED

@@ -1,0 +1,13 @@
+T-00.1 baseline: npm test on v1 a9bb424, 2026-11-24 14:01, node v26.0.0
+Note: src/data/common-passwords.txt copied in from the AI's working copy (not in git, see F-01)
+
+> messenger@1.0.0 test
+> jest --runInBand --forceExit
+
+
+Test Suites: 10 passed, 10 total
+Tests:       126 passed, 126 total
+Snapshots:   0 total
+Time:        36.665 s
+Ran all test suites.
+Force exiting Jest: Have you considered using `--detectOpenHandles` to detect async operations that kept running after all tests finished?

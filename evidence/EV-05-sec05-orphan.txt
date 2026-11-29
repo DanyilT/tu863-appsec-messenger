@@ -1,0 +1,4 @@
+SEC-05, phase orphan-setup, messenger v1 a9bb424, 2026-11-27T18:04:06.647Z
+   HARNESS: attachments 87 (unsent) and 88 (sent) back-dated 2 h; 86 unsent and new; stray files: old ffffff…, new eeeeee…, old avatar aaaaaa… (file times set 2 h back)
+
+## Summary

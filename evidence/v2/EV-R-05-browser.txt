@@ -1,0 +1,55 @@
+SEC-05 browser tests (stored XSS, links), v2 (commit 95519d4), 2026-11-29 21:16-21:21 UTC
+Browser: Chromium (Chrome/156.0.8078.100), http://localhost:3005.
+Why rerun: v2 changed the rendering code in public/js/chat.js and e2e-ui.js (the "held" message text, two key-warning bars,
+two new alerts in the review dialog). Same steps as v1 (../EV-05-browser.txt), plus the new E2E views.
+
+Payloads (set-up log: EV-R-05-xss-setup.txt):
+  sec05.mjs xss-setup, attacker x5_mx2c9yxg, as in v1:
+  P1 display name  <img src=x onerror=alert(1)>          P2 bio            "><svg onload=alert(2)>
+  P3 status        <script>alert(3)</script>             P4 group name     <iframe src=javascript:alert(4)>
+  P5 group desc    <a href="javascript:alert(5)">x5</a>  P6 message        <img src=x onerror=alert(6)> https://a.test/"onmouseover="alert(6) javascript:alert(6) <details open ontoggle=alert(6)>
+  P7 file name     <img src=x onerror=alert(7)>.png      P8 report reason  <svg/onload=alert(8)>
+  P9 suspension reason (set by admin in the UI) <img src=x onerror=alert(9)>    reaction emoji "<b>"
+  sec04.mjs peer-xss (new phase), the E2E peer e4b_mx2c5twh in e2e chat 16 with e4a_mx2c5twh:
+  P10 display name "><img src=x onerror=alert(10)>
+  P11 E2E message  <img src=x onerror=alert(11)> https://a.test/"onmouseover="alert(11) javascript:alert(11) <details open ontoggle=alert(11)>
+  P12 E2E file name (inside the encrypted metadata, never seen by the server) <img src=x onerror=alert(12)>.png
+Check run in each view (CONSOLE, same as v1): every element is inspected for IFRAME, DETAILS, OBJECT, EMBED, FRAME, SVG, inline SCRIPT,
+IMG src=x, any on* attribute, and href/src/action with javascript: ; then the page text is searched for the literal payloads (shown as text).
+
+## E2E views, as e4a_mx2c5twh (the new v2 rendering)
+e2e thread, chat 16                 injected: none; shown as text: P10 (sender name, chat header, chat list), P11, P12 (file name)   (EV-R-05.2a)
+  the P11 link became <a href='https://a.test/"onmouseover="alert(11)' target rel>: attributes href, target, rel only; javascript:alert(11) not linked
+chat info panel                     injected: none; P10 in the participant list as text
+"Verify…" safety-number dialog      injected: none; heading 'Verify "><img src=x onerror=alert(10)>' as text
+HARNESS swap-keys + forge (message 272), reload:
+  key-change warning bar            injected: none; '⚠️ "><img src=x onerror=alert(10)>'s encryption keys have changed. ...' as text   (EV-R-05.2b)
+  held message                      "⏸ This message is hidden because it is signed with a key you have not accepted yet: review the sender's key." (fixed text)
+  review dialog ("Review new key")  injected: none; '⚠️ "><img src=x onerror=alert(10)>'s keys changed since you last trusted them. ...' as text,
+                                    old and new fingerprints   (EV-R-05.2c)
+"new browser" (IndexedDB stores known and seen cleared), reload:
+  key-mismatch warning bar          injected: none; '⚠️ "><img src=x onerror=alert(10)>'s key does not match their earlier messages here (4 of them
+                                    fail its check). ...' as text   (EV-R-05.2d)
+  held / rejected messages          "⏸ ... its sender's key does not match their earlier messages: review the key." and "⛔ ... (invalid signature) ..."
+                                    (fixed texts; the _why values come from e2e.js and chat.js, never from user data)
+  first-sight dialog ("Review key") injected: none; '⚠️ This browser has not seen "><img src=x onerror=alert(10)>'s key before, and 4 of their
+                                    earlier messages in this chat do not match it. ...' as text   (EV-R-05.2e)
+HARNESS undone: restore-keys (e4b's real keys back), forged message 272 deleted; reload: all messages 🔏 again, no warning bar
+  (the pins cleared here also included e4a_mx18p02n's test pin 14:15 from the earlier v2 run in this browser profile)
+
+## Standard views (as in v1)
+alice, group 17 thread (UI)        injected: none; shown as text: P1, P4, P6 (both parts), P7 (stored as "_img src=x onerror=alert(7)_.png"), "<b>" reaction   (EV-R-05.2f)
+  the P6 link: <a href='https://a.test/"onmouseover="alert(6)' target rel>: attributes href, target, rel only; javascript:alert(6) not linked
+alice, group info panel             injected: none; P4 and P5 as text, P1 in the member list as text
+alice, DM 18 with the attacker      injected: none; P1, P6 as text
+alice, in-chat search "onerror"     injected: none; hit markup: <b>&lt;img src=x onerror=alert(1)&gt;</b> · 21:16<br>&lt;img src=x onerror=alert(6)&gt; ...
+alice, /u/x5_mx2c9yxg (EJS)         injected: none; P1, P2, P3 as text; page <title> "<img src=x onerror=alert(1)> · Messenger" (escaped)
+alice, /people search "x5_mx2c"     injected: none; P1, P3 as text
+console (alice's and e4a's pages)   no messages at all: no Content-Security-Policy violation, so escaping stopped every payload, not the CSP
+mod, /moderation report #309        injected: none; P8 reason, P1 reporter name, P6 in the context messages, all as text   (EV-R-05.2g)
+admin, /admin users                 injected: none; P1 and P10 in the user rows as text
+admin suspends x5 for 1 day with reason P9 (UI); /admin audit log: "user x5_mx2c9yxg for 1d: <img src=x onerror=alert(9)>" as text; injected: none   (EV-R-05.2h)
+x5 login while suspended (UI)       "Account suspended until 11/30/2026, 9:20:28 PM: <img src=x onerror=alert(9)>" as text; injected: none
+the only console error on these pages: the suspended account's login, 403 (expected, as in v1)
+>> T-05.2: PASS (as v1; the new v2 texts in the warning bars, the held message and the review dialog escape the display name)
+>> T-05.3 (links): PASS (as v1, in a standard and an E2E message)

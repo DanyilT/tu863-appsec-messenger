@@ -1,0 +1,34 @@
+XSS set-up for the v2 rerun of T-05.2 and T-05.3 (against the v2 checkout, BASE=http://localhost:3005)
+The headers say "messenger v1" because the scripts print that label; the commit 95519d4 is v2.
+sec04.mjs peer-xss (new phase) plants payloads P10-P12 in the E2E chat; sec05.mjs xss-setup plants P1-P8 as in v1; swap-keys, forge and restore-keys make the key-change bar and review dialog show the P10 name.
+
+SEC-04, phase peer-xss, messenger v1 95519d4, 2026-11-29T21:16:19.773Z
+   e4b_mx2c5twh sets the display name "><img src=x onerror=alert(10)>: 200
+   e2e text <img src=x onerror=alert(11)> https://a.test/"onmouseover="alert(11) javascript:alert(11) <details open ontoggle=alert(11)>: 201
+   e2e image named <img src=x onerror=alert(12)>.png (encrypted metadata): upload 201, message 201
+
+## Summary
+SEC-05, phase xss-setup, messenger v1 95519d4, 2026-11-29T21:16:20.162Z
+   attacker x5_mx2c9yxg: profile 200
+   group 17 with alice, bob, mod: 201
+   message in the group: 201
+   attachment named <img src=x onerror=alert(7)>.png: stored as "_img src=x onerror=alert(7)_.png"; message 201
+   DM 18 with alice and the same message: 201
+   reaction "<b>" on alice's message: 200
+   report on alice's message with reason <svg/onload=alert(8)>: 201 (id 309)
+   payloads: {"P1":"<img src=x onerror=alert(1)>","P2":"\"><svg onload=alert(2)>","P3":"<script>alert(3)</script>","P4":"<iframe src=javascript:alert(4)>","P5":"<a href=\"javascript:alert(5)\">x5</a>","P6":"<img src=x onerror=alert(6)> https://a.test/\"onmouseover=\"alert(6) javascript:alert(6) <details open ontoggle=alert(6)>","P7":"<img src=x onerror=alert(7)>.png","P8":"<svg/onload=alert(8)>","P9":"<img src=x onerror=alert(9)>"}
+
+## Summary
+SEC-04, phase swap-keys, messenger v1 95519d4, 2026-11-29T21:17:22.357Z
+   HARNESS (malicious server): replaced e4b_mx2c5twh's public keys with an attacker's, with no key_events row and no notification
+
+## Summary
+SEC-04, phase forge, messenger v1 95519d4, 2026-11-29T21:17:22.562Z
+   the attacker posts as e4b_mx2c5twh, signed with the swapped-in key: 201 {"message":{"id":272,"chat_id":16,"encrypted":true,"sender":{"id":30,"username":"e4b_mx2c5twh","disp
+
+## Summary
+SEC-04, phase restore-keys, messenger v1 95519d4, 2026-11-29T21:18:10.393Z
+   HARNESS: e4b_mx2c5twh's real keys restored
+
+## Summary
+   HARNESS: forged message 272 deleted

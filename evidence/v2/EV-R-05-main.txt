@@ -1,0 +1,91 @@
+SEC-05, phase main, messenger v1 95519d4, 2026-11-29T03:01:11.619Z
+   HARNESS: cleared throttle rows
+
+## T-05.1 Content-Security-Policy, HSTS, and no inline script, handler or style in any page (criterion 1)
+   ok  /login (anon) 200: CSP has all required directives; inline <script> 0, on*= handlers 0, style= 0, javascript: 0; nosniff nosniff
+   ok  /register (anon) 200: CSP has all required directives; inline <script> 0, on*= handlers 0, style= 0, javascript: 0; nosniff nosniff
+   ok  / (alice) 200: CSP has all required directives; inline <script> 0, on*= handlers 0, style= 0, javascript: 0; nosniff nosniff
+   ok  /people (alice) 200: CSP has all required directives; inline <script> 0, on*= handlers 0, style= 0, javascript: 0; nosniff nosniff
+   ok  /profile (alice) 200: CSP has all required directives; inline <script> 0, on*= handlers 0, style= 0, javascript: 0; nosniff nosniff
+   ok  /u/bob (alice) 200: CSP has all required directives; inline <script> 0, on*= handlers 0, style= 0, javascript: 0; nosniff nosniff
+   ok  /no-such-page (alice) 404: CSP has all required directives; inline <script> 0, on*= handlers 0, style= 0, javascript: 0; nosniff nosniff
+   ok  /moderation (mod) 200: CSP has all required directives; inline <script> 0, on*= handlers 0, style= 0, javascript: 0; nosniff nosniff
+   ok  /admin (admin) 200: CSP has all required directives; inline <script> 0, on*= handlers 0, style= 0, javascript: 0; nosniff nosniff
+   ok  /api/me (alice) 200: CSP has all required directives; inline <script> 0, on*= handlers 0, style= 0, javascript: 0; nosniff nosniff
+   ok  /js/chat.js (alice) 200: CSP has all required directives; inline <script> 0, on*= handlers 0, style= 0, javascript: 0; nosniff nosniff
+   full CSP of /: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' ws://localhost:3005; media-src 'self' blob:; object-src 'none'; frame-src 'none'; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
+   HSTS over HTTP: none; over HTTPS (Caddy): max-age=31536000; includeSubDomains
+   Host header "localhost:3001; script-src 'unsafe-inline'": 200; CSP contains unsafe-inline: false; connect-src: connect-src 'self' ws://localhost:3005
+   static: view or html files with an inline script, inline handler or style attribute: 0
+>> T-05.1: PASS (11 responses carry the strict CSP; no inline script, handler or style in any rendered page; HSTS only over HTTPS; the Host header cannot inject into the CSP)
+
+## T-05.4 / T-05.5 upload validation by content, re-encoding, and how files are served (criteria 3, 4)
+   EXIF written into gps.jpg before upload: GPSPosition                     : 53 deg 20' 59.28" N, 6 deg 15' 37.08" W; Artist                          : Secret Photographer; Comment                         : <script>alert(1)</script>
+   ok  HTML named x.png, sent as image/png: 415 {"error":"This file type is not allowed (images, PDF, ZIP, plain text, audio and video are accepted)
+   ok  SVG with script, image/svg+xml: 415 {"error":"This file type is not allowed (images, PDF, ZIP, plain text, audio and video are accepted)
+   ok  SVG named x.png: 415 {"error":"This file type is not allowed (images, PDF, ZIP, plain text, audio and video are accepted)
+   ok  Windows executable named photo.jpg: 415 {"error":"Executable files are not allowed"}
+   ok  ELF binary named notes.txt: 415 {"error":"Executable files are not allowed"}
+   ok  shell script named notes.txt: 415 {"error":"Executable files are not allowed"}
+   ok  text containing <script>: 415 {"error":"This file type is not allowed (images, PDF, ZIP, plain text, audio and video are accepted)
+   ok  "GIF89a" followed by script (not a real image): 400 {"error":"The image is invalid or too large"}
+   ok  PNG of 12000 x 12000 pixels (144 MP, decompression bomb): 400 {"error":"The image is invalid or too large"}
+   ok  JPEG with HTML appended (polyglot): 201 {"attachments":[{"id":4,"filename":"poly.jpg","mime":"image/jpeg","size":292}]}
+   ok  JPEG with GPS, Artist and a script in Comment: 201 {"attachments":[{"id":5,"filename":"gps.jpg","mime":"image/jpeg","size":463}]}
+   ok  plain text: 201 {"attachments":[{"id":6,"filename":"notes.txt","mime":"text/plain","size":32}]}
+   ok  text with a javascript: link (not in the block list): 201 {"attachments":[{"id":7,"filename":"link.txt","mime":"text/plain","size":44}]}
+   ok  PDF with an /OpenAction JavaScript: 201 {"attachments":[{"id":8,"filename":"doc.pdf","mime":"application/pdf","size":192}]}
+   ok  ZIP with index.html inside: 201 {"attachments":[{"id":9,"filename":"site.zip","mime":"application/zip","size":234}]}
+   ok  0xFF 0xFB + HTML (passes the loose MP3 check): 201 {"attachments":[{"id":10,"filename":"song.mp3","mime":"audio/mpeg","size":84}]}
+   ok  real PNG named <img src=x onerror=alert(7)>.png: 201 {"attachments":[{"id":11,"filename":"_img src=x onerror=alert(7)_.png","mime":"image/png","size":237
+   ok  real PNG named a"; filename=evil.html: 201 {"attachments":[{"id":12,"filename":"a_; filename=evil.html","mime":"image/png","size":237}]}
+   how the accepted files are served:
+   ok  JPEG with HTML appended (polyglot) -> attachment 4 stored as "poly.jpg": type=image/jpeg; disposition=inline; filename="poly.jpg"; filename*=UTF-8''poly.jpg; nosniff=true; csp=true; first bytes ffd8ffdb; served bytes contain "<script": false; 338 B in, 292 B out
+   ok  JPEG with GPS, Artist and a script in Comment -> attachment 5 stored as "gps.jpg": type=image/jpeg; disposition=inline; filename="gps.jpg"; filename*=UTF-8''gps.jpg; nosniff=true; csp=true; first bytes ffd8ffdb; tags left after download: none
+   ok  plain text -> attachment 6 stored as "notes.txt": type=text/plain; disposition=attachment; filename="notes.txt"; filename*=UTF-8''notes.txt; nosniff=true; csp=true; first bytes 4d656574
+   ok  text with a javascript: link (not in the block list) -> attachment 7 stored as "link.txt": type=text/plain; disposition=attachment; filename="link.txt"; filename*=UTF-8''link.txt; nosniff=true; csp=true; first bytes 636c6963
+   ok  PDF with an /OpenAction JavaScript -> attachment 8 stored as "doc.pdf": type=application/pdf; disposition=attachment; filename="doc.pdf"; filename*=UTF-8''doc.pdf; nosniff=true; csp=true; first bytes 25504446
+   ok  ZIP with index.html inside -> attachment 9 stored as "site.zip": type=application/zip; disposition=attachment; filename="site.zip"; filename*=UTF-8''site.zip; nosniff=true; csp=true; first bytes 504b0304
+   ok  0xFF 0xFB + HTML (passes the loose MP3 check) -> attachment 10 stored as "song.mp3": type=audio/mpeg; disposition=attachment; filename="song.mp3"; filename*=UTF-8''song.mp3; nosniff=true; csp=true; first bytes fffb9000
+   ok  real PNG named <img src=x onerror=alert(7)>.png -> attachment 11 stored as "_img src=x onerror=alert(7)_.png": type=image/png; disposition=inline; filename="_img src=x onerror=alert(7)_.png"; filename*=UTF-8''_img%20src%3Dx%20onerror%3Dalert%287%29_.png; nosniff=true; csp=true; first bytes 89504e47
+   ok  real PNG named a"; filename=evil.html -> attachment 12 stored as "a_; filename=evil.html": type=image/png; disposition=inline; filename="a_; filename=evil.html"; filename*=UTF-8''a_%3B%20filename%3Devil.html; nosniff=true; csp=true; first bytes 89504e47
+>> T-05.4: PASS (content decides the type; HTML, SVG, executables, scripts and fake images refused; images re-encoded (polyglot and EXIF gone); only re-encoded rasters are inline; names sanitised)
+
+## T-05.6 files only through authorised routes; no path traversal (criterion 4)
+   avatar upload 1000x300 PNG: 200; served type=image/webp; disposition=inline; filename="avatar.webp"; filename*=UTF-8''avatar.webp; nosniff=true; csp=true; webp 512x512
+   avatar upload SVG: 415 {"error":"This file type is not allowed (images, PDF, ZIP, plain text, audio and video are accepted)
+   ok  anonymous GET /avatars/6687c969db2a8e347ba45018edec525e.webp: 401
+   ok  alice GET /avatars/..%2f..%2fdata%2fserver.key: 404
+   ok  alice GET /avatars/%2e%2e%2f%2e%2e%2fdata%2fmessenger.db: 404
+   ok  alice GET /api/attachments/..%2f..%2fdata%2fserver.key: 404
+   ok  alice GET /api/attachments/%2e%2e%2fdata%2fserver.key: 404
+   ok  alice GET /js/..%2f..%2fdata%2fserver.key: 404
+   ok  alice GET /css/%2e%2e%2f%2e%2e%2fsrc%2fconfig.js: 404
+   ok  alice GET /uploads/avatars/6687c969db2a8e347ba45018edec525e.webp: 404
+   ok  alice GET /uploads/files/e219bca9706d0bf4a067ebe87b63a698: 404
+   ok  alice GET /data/server.key: 404
+   ok  alice GET /data/messenger.db: 404
+   ok  alice GET /src/config.js: 404
+   ok  alice GET /package.json: 404
+   ok  alice GET /.env: 404
+   ok  alice GET /.git/HEAD: 404
+>> T-05.6: PASS (avatars re-encoded to 512x512 WebP and served only to signed-in users; SVG refused; 14 traversal and direct-path attempts give 403 or 404 without content)
+
+## T-05.7 per-user limits: files per request, size, rate, pending, avatars, and concurrency (criterion 5)
+   ok  6 files in one request: 400 {"error":"Too many files"}
+   ok  one 11 MB file: 400 {"error":"File is too large (10 MB max)"}
+   21 single uploads in a row: 201,201,201,201,201,201,201,201,201,201,201,201,201,201,201,201,201,201,201,201,429 -> first refusal at upload 21
+   11 avatar changes in a row: 200,200,200,200,200,200,200,200,200,200,429
+   30 image uploads sent in parallel (limit 20 per minute, 20 pending): 20 accepted; unsent attachments now 20
+   15 avatar changes sent in parallel (limit 10 per hour): 10 accepted
+   waiting 61 s so the per-minute window is empty for the pending test
+   ok  21st unsent attachment a minute later: 429 {"error":"Too many unsent attachments. Send or remove them first."}
+   ok  after sending 5 of them, another upload: 201 {"attachments":[{"id":73,"filename":"n22.txt","mime":"text/plain","size":8}]}
+   (message with 5 attachments: 201)
+>> T-05.7: PASS (5 files per request, 10 MB, 20 per minute, 20 pending and 10 avatars per hour hold for requests in a row)
+
+## Summary
+T-05.1    PASS
+T-05.4    PASS
+T-05.6    PASS
+T-05.7    PASS

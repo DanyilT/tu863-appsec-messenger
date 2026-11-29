@@ -1,0 +1,10 @@
+SEC-01 tests, phase pending, messenger v1 a9bb424, 2026-11-27T17:14:14.310Z, base http://localhost:3001
+
+## T-01.5 pending-MFA state expires after 5 minutes (criterion 3)
+   password step: 200 {"mfa_required":true,"csrf_token":"82bb2da352bbab3122b72197286864cdcc171cdaabce2625e845d11d3a740d02"} at 2026-11-27T17:14:14.425Z
+   valid fresh code after 5 min 15 s: 401 {"error":"Sign in again"}
+   control, new login and code at once: 200 {"user":{"id":13,"username":"t1_mwz8ochu","display_name":"t1_mwz8ochu","bio":"","status_text":"","avatar":null
+>> T-01.5: PASS (expired pending state refused a valid code; a fresh login works)
+
+## Summary
+T-01.5   PASS

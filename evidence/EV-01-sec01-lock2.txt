@@ -1,0 +1,10 @@
+SEC-01 tests, phase lock2, messenger v1 a9bb424, 2026-11-27T17:14:14.336Z, base http://localhost:3001
+
+## T-01.9 part B: second lock (before the restart)
+   waiting 49 s for the lock to end
+   5 more wrong after the previous lock ended: 401, 401, 401, 401, 401, 429(RA 120); DB lock_level 2, locked for 120 s
+>> T-01.9b: PASS (second lock lasts 2 minutes (1, 2, ...))
+   HARNESS: cleared 1 IP throttle row(s)
+
+## Summary
+T-01.9b  PASS

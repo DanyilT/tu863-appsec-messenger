@@ -1,0 +1,132 @@
+env:
+  contexts:
+    - name: messenger-v0
+      urls: ["http://localhost:3004"]
+      includePaths: ["http://localhost:3004.*"]
+      excludePaths:
+        - "http://localhost:3004/logout.*"
+        - "http://localhost:3004/api/auth/.*"
+        - "http://localhost:3004/api/me/password.*"
+        - "http://localhost:3004/api/me/mfa/.*"
+        - "http://localhost:3004/api/me/key.*"
+        - "http://localhost:3004/api/me/sessions/.+"
+        - "http://localhost:3004/socket\\.io/.*"
+  parameters:
+    failOnError: false
+    progressToStdout: true
+jobs:
+  - type: replacer
+    parameters:
+      deleteAllRules: true
+    rules:
+      - description: session cookie
+        matchType: req_header
+        matchString: Cookie
+        replacementString: "<session cookie>"
+  - type: requestor
+    requests:
+      - url: "http://localhost:3004/"
+        method: GET
+      - url: "http://localhost:3004/people"
+        method: GET
+      - url: "http://localhost:3004/profile"
+        method: GET
+      - url: "http://localhost:3004/u/alice"
+        method: GET
+      - url: "http://localhost:3004/moderation"
+        method: GET
+      - url: "http://localhost:3004/admin"
+        method: GET
+      - url: "http://localhost:3004/api/me"
+        method: GET
+      - url: "http://localhost:3004/api/chats"
+        method: GET
+      - url: "http://localhost:3004/api/chats/6"
+        method: GET
+      - url: "http://localhost:3004/api/chats/6/messages?limit=30"
+        method: GET
+      - url: "http://localhost:3004/api/chats/6/pins"
+        method: GET
+      - url: "http://localhost:3004/api/chats/6/search?q=hello"
+        method: GET
+      - url: "http://localhost:3004/api/users/search?q=al"
+        method: GET
+      - url: "http://localhost:3004/api/users/3"
+        method: GET
+      - url: "http://localhost:3004/api/contacts"
+        method: GET
+      - url: "http://localhost:3004/api/me/sessions"
+        method: GET
+      - url: "http://localhost:3004/api/me/notifications"
+        method: GET
+      - url: "http://localhost:3004/api/me/key-events"
+        method: GET
+      - url: "http://localhost:3004/api/attachments/2"
+        method: GET
+      - url: "http://localhost:3004/api/moderation/reports"
+        method: GET
+      - url: "http://localhost:3004/api/admin/users?q=a"
+        method: GET
+      - url: "http://localhost:3004/api/chats/6/messages"
+        method: POST
+        data: "{\"body\":\"scan message\"}"
+        headers: ["Content-Type: application/json", "Accept: application/json"]
+      - url: "http://localhost:3004/api/me"
+        method: PATCH
+        data: "{\"bio\":\"scanner bio\"}"
+        headers: ["Content-Type: application/json", "Accept: application/json"]
+      - url: "http://localhost:3004/api/messages/21/reactions"
+        method: POST
+        data: "{\"emoji\":\"ok\"}"
+        headers: ["Content-Type: application/json", "Accept: application/json"]
+      - url: "http://localhost:3004/api/reports"
+        method: POST
+        data: "{\"userId\":3,\"reason\":\"zap scan report\"}"
+        headers: ["Content-Type: application/json", "Accept: application/json"]
+      - url: "http://localhost:3004/api/contacts/request"
+        method: POST
+        data: "{\"userId\":5}"
+        headers: ["Content-Type: application/json", "Accept: application/json"]
+      - url: "http://localhost:3004/api/chats/6"
+        method: PATCH
+        data: "{\"name\":\"zap group\"}"
+        headers: ["Content-Type: application/json", "Accept: application/json"]
+      - url: "http://localhost:3004/api/chats/6/mute"
+        method: PUT
+        data: "{\"muted\":false}"
+        headers: ["Content-Type: application/json", "Accept: application/json"]
+      - url: "http://localhost:3004/api/chats/6/read"
+        method: POST
+        data: "{\"upTo\":21}"
+        headers: ["Content-Type: application/json", "Accept: application/json"]
+      - url: "http://localhost:3004/api/messages/21"
+        method: PATCH
+        data: "{\"body\":\"edited by scanner\"}"
+        headers: ["Content-Type: application/json", "Accept: application/json"]
+  - type: spider
+    parameters:
+      context: messenger-v0
+      maxDuration: 3
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 5
+  - type: activeScan
+    parameters:
+      context: messenger-v0
+      maxScanDurationInMins: 25
+      maxRuleDurationInMins: 3
+      threadPerHost: 4
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 5
+  - type: report
+    parameters:
+      template: traditional-html
+      reportDir: "evidence/dast"
+      reportFile: zap-v0
+      reportTitle: "ZAP active scan, messenger v0"
+  - type: report
+    parameters:
+      template: traditional-json
+      reportDir: "evidence/dast"
+      reportFile: zap-v0

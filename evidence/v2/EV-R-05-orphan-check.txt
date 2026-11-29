@@ -1,0 +1,7 @@
+SEC-05, phase orphan-check, messenger v1 95519d4, 2026-11-29T21:21:10.035Z
+   after the restart: {"oldUnsentRow":false,"oldUnsentFile":false,"sentRow":true,"sentFile":true,"newUnsentRow":true,"newUnsentFile":true,"strayOld":false,"strayNew":true,"strayAvatar":false}
+>> T-05.8: PASS (old unsent attachment and old stray files removed at start-up; sent, recent and in-grace files kept)
+
+## Summary
+T-05.8    PASS
+   HARNESS undone: attachment 100 created_at set back to its message's time (1795987260668) and its file time to now; the stray new file was removed by orphan-check

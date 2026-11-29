@@ -1,0 +1,28 @@
+SEC-05 browser tests (stored XSS), messenger v1 a9bb424, 2026-11-27, Chromium 156 at http://localhost:3001
+Payloads planted by sec05.mjs xss-setup from the attacker account x5_mwzaj9hf (EV-05-sec05-xss-setup.txt):
+  P1 display name  <img src=x onerror=alert(1)>          P2 bio            "><svg onload=alert(2)>
+  P3 status        <script>alert(3)</script>             P4 group name     <iframe src=javascript:alert(4)>
+  P5 group desc    <a href="javascript:alert(5)">x5</a>  P6 message        <img src=x onerror=alert(6)> https://a.test/"onmouseover="alert(6) javascript:alert(6) <details open ontoggle=alert(6)>
+  P7 file name     <img src=x onerror=alert(7)>.png      P8 report reason  <svg/onload=alert(8)>
+  P9 suspension reason (set by admin) <img src=x onerror=alert(9)>    reaction emoji "<b>"
+Check run in each view (CONSOLE): every element on the page is inspected for IFRAME, DETAILS, OBJECT, EMBED, inline SCRIPT, IMG src=x,
+any on* attribute, and href/src/action with javascript: ; then the page text is searched for the literal payloads (rendered as text).
+
+alice, group 17 thread (UI)        injected: none; shown as text: P1, P4, P6 (both parts), P7 (stored as "_img src=x onerror=alert(7)_.png"), "<b>" reaction   (EV-05.2a)
+  the P6 link became <a href='https://a.test/"onmouseover="alert(6)' target=_blank rel="noopener noreferrer">: attributes href, target, rel only; javascript:alert(6) not linked
+alice, group info panel             injected: none; P4 and P5 shown as text, P1 in the member list as text
+alice, DM 18 with the attacker      injected: none; P1, P6 as text
+alice, in-chat search "onerror"     injected: none; hit markup: <b>&lt;img src=x onerror=alert(1)&gt;</b> ... &lt;img src=x onerror=alert(6)&gt; ...
+alice, /u/x5_mwzaj9hf (EJS)         injected: none; P1, P2, P3 as text; page <title> "<img src=x onerror=alert(1)> · Messenger" (escaped)
+alice, /people search "x5_"         injected: none; P1, P3 as text
+console (alice's pages)             no Content-Security-Policy violation reported: nothing reached a point where the CSP had to block it
+mod, /moderation report #11         injected: none; P8 reason, P1 reporter name, P6 and P7 in the context messages, all as text   (EV-05.2b)
+x5 login while suspended (UI)       "Account suspended until 11/28/2026, 6:05:49 PM: <img src=x onerror=alert(9)>" as text; injected: none
+admin, /admin users, groups, audit  injected: none; P1 in the user row, P9 in the audit log ("user x5_mwzaj9hf for 1d: <img src=x onerror=alert(9)>") as text   (EV-05.2c)
+the only console error on these pages: POST /api/auth/login 403 (the suspended account's login, expected)
+>> T-05.2: PASS     >> T-05.3 (links): PASS
+
+Static review (code read, 2026-11-27): EJS views use <%= (escaped) for all data and <%- only for include(); public/js has no outerHTML,
+insertAdjacentHTML, document.write, eval or new Function; esc() escapes & < > " '; every user value inside innerHTML templates goes through
+esc() (269 interpolations on markup lines checked; the rest are numbers, fixed strings or nested templates that call esc()); toast() and the
+typing indicator use textContent; E2E images are rendered only for signed types png/jpeg/gif/webp.

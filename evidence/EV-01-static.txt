@@ -1,0 +1,13 @@
+SEC-01 static checks, v1 a9bb424, 2026-11-27T17:17:29Z
+
+T-01.13 (criterion 6) no third-party call: outbound clients in src/
+src/server.js:1:const http = require('http');
+  (only the HTTP server itself; no outbound client)
+
+F-04 default admin credentials
+$ grep CMD Dockerfile
+18:CMD ["sh", "-c", "node src/db/seed.js && node src/server.js"]
+$ grep Messenger-Demo-2026 README.md SECURITY.md src/db/seed.js
+src/db/seed.js:11:const PASSWORD = 'Messenger-Demo-2026';
+README.md:32:All passwords are `Messenger-Demo-2026`.
+SECURITY.md:166:- Seed passwords are `Messenger-Demo-2026` (they must satisfy the new policy). **Change or remove the seed data before exposing an instance.**

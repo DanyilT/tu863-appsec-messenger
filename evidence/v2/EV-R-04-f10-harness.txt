@@ -1,0 +1,2 @@
+HARNESS (malicious server) 2026-11-29T02:54:52Z: message 28 (e4b, counter 2) re-attributed to e4a with counter 5, so it sorts before e4a's genuine messages 29-31 (counters 1-3)
+HARNESS 2026-11-29T02:55:11Z: message 28 restored (e4b, counter 2)

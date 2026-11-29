@@ -1,0 +1,2649 @@
+{
+  "version": "2.3.0",
+  "summary": {
+    "title": "Messenger threat model (v1 verified, v2 remediated)",
+    "owner": "DanyilT",
+    "description": "STRIDE threat model of the messenger (Express, SQLite, Socket.IO). Statuses after the independent verification of v1 and the v2 regression tests (2026-11-29): Mitigated where tests support the control, Open where a residual risk is accepted or out of scope. Each mitigation ends with its verification evidence (test IDs in VERIFICATION-TEST-PLAN.md, findings in testing/FINDINGS.md).",
+    "id": 0
+  },
+  "detail": {
+    "contributors": [],
+    "diagrams": [
+      {
+        "id": 0,
+        "title": "DFD level 1: messenger v1",
+        "diagramType": "STRIDE",
+        "placeholder": "Level 1 data flow diagram with trust boundaries",
+        "thumbnail": "./public/content/images/thumbnail.stride.jpg",
+        "version": "2.3.0",
+        "cells": [
+          {
+            "position": {
+              "x": 200,
+              "y": 20
+            },
+            "size": {
+              "width": 330,
+              "height": 700
+            },
+            "attrs": {
+              "label": {
+                "text": "User device (browser)"
+              }
+            },
+            "visible": true,
+            "shape": "trust-boundary-box",
+            "id": "977b2a1b-7988-5fee-ba85-26ef83d06226",
+            "zIndex": -1,
+            "data": {
+              "type": "tm.BoundaryBox",
+              "name": "User device (browser)",
+              "description": "",
+              "isTrustBoundary": true,
+              "hasOpenThreats": false
+            }
+          },
+          {
+            "position": {
+              "x": 640,
+              "y": 20
+            },
+            "size": {
+              "width": 700,
+              "height": 780
+            },
+            "attrs": {
+              "label": {
+                "text": "Server host (Docker container)"
+              }
+            },
+            "visible": true,
+            "shape": "trust-boundary-box",
+            "id": "df01bb12-068d-51fb-8de0-e665f76cb2e6",
+            "zIndex": -1,
+            "data": {
+              "type": "tm.BoundaryBox",
+              "name": "Server host (Docker container)",
+              "description": "",
+              "isTrustBoundary": true,
+              "hasOpenThreats": false
+            }
+          },
+          {
+            "position": {
+              "x": 10,
+              "y": 120
+            },
+            "size": {
+              "width": 150,
+              "height": 70
+            },
+            "attrs": {
+              "text": {
+                "text": "User"
+              },
+              "body": {
+                "stroke": "#333333",
+                "strokeWidth": 1,
+                "strokeDasharray": null
+              }
+            },
+            "visible": true,
+            "shape": "actor",
+            "zIndex": 2,
+            "ports": {
+              "groups": {
+                "top": {
+                  "position": "top",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                },
+                "right": {
+                  "position": "right",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                },
+                "bottom": {
+                  "position": "bottom",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                },
+                "left": {
+                  "position": "left",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                }
+              },
+              "items": [
+                {
+                  "group": "top",
+                  "id": "ad6e4cda-cc45-5925-b6a5-14dc50fc10ed"
+                },
+                {
+                  "group": "right",
+                  "id": "3915c37a-33c8-5fa1-aed9-5d8ff0867e9d"
+                },
+                {
+                  "group": "bottom",
+                  "id": "d99cfeec-44c9-5b65-b73f-1f43e2972ce1"
+                },
+                {
+                  "group": "left",
+                  "id": "301c2d1e-f1ea-5e92-b43c-7e86cbb9a2e9"
+                }
+              ]
+            },
+            "id": "f1c9128b-91da-554d-895d-8fa0b1c362db",
+            "data": {
+              "name": "User",
+              "description": "Registered user of direct and group chats, standard or end-to-end.",
+              "type": "tm.Actor",
+              "isTrustBoundary": false,
+              "outOfScope": false,
+              "reasonOutOfScope": "",
+              "threats": [],
+              "hasOpenThreats": false,
+              "providesAuthentication": false
+            }
+          },
+          {
+            "position": {
+              "x": 10,
+              "y": 470
+            },
+            "size": {
+              "width": 150,
+              "height": 70
+            },
+            "attrs": {
+              "text": {
+                "text": "Moderator / Admin"
+              },
+              "body": {
+                "stroke": "#333333",
+                "strokeWidth": 1,
+                "strokeDasharray": null
+              }
+            },
+            "visible": true,
+            "shape": "actor",
+            "zIndex": 3,
+            "ports": {
+              "groups": {
+                "top": {
+                  "position": "top",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                },
+                "right": {
+                  "position": "right",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                },
+                "bottom": {
+                  "position": "bottom",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                },
+                "left": {
+                  "position": "left",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                }
+              },
+              "items": [
+                {
+                  "group": "top",
+                  "id": "031595c6-aa47-52e5-b469-ee8efaaea197"
+                },
+                {
+                  "group": "right",
+                  "id": "4a568344-24ac-5840-9e90-0650e24f9087"
+                },
+                {
+                  "group": "bottom",
+                  "id": "2ca6ce69-6e95-5836-98e1-62431b59ef63"
+                },
+                {
+                  "group": "left",
+                  "id": "78c6c9e6-dbbe-5b78-aa7b-bf3df243e089"
+                }
+              ]
+            },
+            "id": "d90ea1ba-454e-5501-b121-ba8463173757",
+            "data": {
+              "name": "Moderator / Admin",
+              "description": "Staff roles: moderators handle reports and suspensions, admins also manage users, roles and groups.",
+              "type": "tm.Actor",
+              "isTrustBoundary": false,
+              "outOfScope": false,
+              "reasonOutOfScope": "",
+              "threats": [],
+              "hasOpenThreats": false,
+              "providesAuthentication": false
+            }
+          },
+          {
+            "position": {
+              "x": 300,
+              "y": 200
+            },
+            "size": {
+              "width": 140,
+              "height": 140
+            },
+            "attrs": {
+              "text": {
+                "text": "Browser client\n(EJS pages, JS,\nWeb Crypto E2E)"
+              },
+              "body": {
+                "stroke": "red",
+                "strokeWidth": 2.5,
+                "strokeDasharray": null
+              }
+            },
+            "visible": true,
+            "shape": "process",
+            "zIndex": 4,
+            "ports": {
+              "groups": {
+                "top": {
+                  "position": "top",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                },
+                "right": {
+                  "position": "right",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                },
+                "bottom": {
+                  "position": "bottom",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                },
+                "left": {
+                  "position": "left",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                }
+              },
+              "items": [
+                {
+                  "group": "top",
+                  "id": "9d62435f-46e9-52cf-bd61-7bfd9df9ce79"
+                },
+                {
+                  "group": "right",
+                  "id": "1716624b-57ba-5ca4-8dba-b614e41e5946"
+                },
+                {
+                  "group": "bottom",
+                  "id": "f7eecaee-8eb0-5578-933f-ed676f6d8ec0"
+                },
+                {
+                  "group": "left",
+                  "id": "c5011ce8-2ee5-59c5-bd51-bb2d9df2c628"
+                }
+              ]
+            },
+            "id": "580b588b-a3f3-5472-bfda-b22884d7d9b5",
+            "data": {
+              "name": "Browser client\n(EJS pages, JS,\nWeb Crypto E2E)",
+              "description": "Server-rendered pages and vanilla JS. Encrypts, signs, decrypts and verifies end-to-end messages in the browser.",
+              "type": "tm.Process",
+              "isTrustBoundary": false,
+              "outOfScope": false,
+              "reasonOutOfScope": "",
+              "threats": [
+                {
+                  "id": "ff4812a5-fc9c-50f2-9bd8-a9be9b9cf8db",
+                  "title": "TM-01 Stored XSS in user content",
+                  "status": "Mitigated",
+                  "severity": "High",
+                  "type": "Tampering",
+                  "description": "A display name, bio, group name, message, file name or report reason with script runs in other users' browsers, including moderators and admins.",
+                  "mitigation": "SEC-05: strict CSP without unsafe-inline, textContent / one escape function. Verification: Verified on v1 (T-05.2, T-05.3: 9 payloads in 11 views shown as text, no CSP violation); unchanged in v2.",
+                  "modelType": "STRIDE",
+                  "new": false,
+                  "number": 1,
+                  "score": ""
+                },
+                {
+                  "id": "92dc277e-9d48-53ea-a948-b29413c32cf7",
+                  "title": "TM-02 XSS reads decrypted E2E messages",
+                  "status": "Mitigated",
+                  "severity": "High",
+                  "type": "Information disclosure",
+                  "description": "Script running in the page can read plaintext of end-to-end chats after the client decrypts them, defeating E2E.",
+                  "mitigation": "SEC-05 CSP and output encoding; SEC-04 non-extractable keys limit key theft but not plaintext theft. Verification: Verified on v1 (T-05.1 strict CSP, T-05.2 escaping). Residual: any future XSS would read decrypted messages.",
+                  "modelType": "STRIDE",
+                  "new": false,
+                  "number": 2,
+                  "score": ""
+                }
+              ],
+              "hasOpenThreats": true,
+              "isWebApplication": true,
+              "privilegeLevel": ""
+            }
+          },
+          {
+            "position": {
+              "x": 240,
+              "y": 520
+            },
+            "size": {
+              "width": 200,
+              "height": 90
+            },
+            "attrs": {
+              "text": {
+                "text": "IndexedDB:\nE2E private keys,\npinned contact keys"
+              },
+              "topLine": {
+                "stroke": "red",
+                "strokeWidth": 2.5,
+                "strokeDasharray": null
+              },
+              "bottomLine": {
+                "stroke": "red",
+                "strokeWidth": 2.5,
+                "strokeDasharray": null
+              }
+            },
+            "visible": true,
+            "shape": "store",
+            "zIndex": 5,
+            "ports": {
+              "groups": {
+                "top": {
+                  "position": "top",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                },
+                "right": {
+                  "position": "right",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                },
+                "bottom": {
+                  "position": "bottom",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                },
+                "left": {
+                  "position": "left",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                }
+              },
+              "items": [
+                {
+                  "group": "top",
+                  "id": "9131da2d-1bee-5988-9ae5-13778eab0f87"
+                },
+                {
+                  "group": "right",
+                  "id": "b2b3b651-1d67-582b-ab72-e943acb64ed8"
+                },
+                {
+                  "group": "bottom",
+                  "id": "83063a23-4e5b-5e0f-98f9-18ccedd1ad39"
+                },
+                {
+                  "group": "left",
+                  "id": "7899ca81-c552-5b8d-928b-6fc94656696d"
+                }
+              ]
+            },
+            "id": "7b5b65a4-6f85-5aaf-9885-c60e15e1231b",
+            "data": {
+              "name": "IndexedDB:\nE2E private keys,\npinned contact keys",
+              "description": "Per-browser store of the user's encryption and signing private keys and the pinned public keys of contacts.",
+              "type": "tm.Store",
+              "isTrustBoundary": false,
+              "outOfScope": false,
+              "reasonOutOfScope": "",
+              "threats": [
+                {
+                  "id": "52a296f9-c8b5-5ecc-884c-68596f4a10c0",
+                  "title": "TM-03 Private key theft from the browser",
+                  "status": "Mitigated",
+                  "severity": "High",
+                  "type": "Information disclosure",
+                  "description": "Malicious script or extension exports the private keys and decrypts all past and future E2E messages.",
+                  "mitigation": "SEC-04: private keys generated as non-extractable CryptoKeys where possible; SEC-05 CSP. Verification: Verified on v1 (T-04.1: private keys are non-extractable CryptoKeys).",
+                  "modelType": "STRIDE",
+                  "new": false,
+                  "number": 3,
+                  "score": ""
+                },
+                {
+                  "id": "aaf8f5dd-f101-559f-b5a4-5a24525a5062",
+                  "title": "TM-04 Weak key backup passphrase",
+                  "status": "Mitigated",
+                  "severity": "Medium",
+                  "type": "Tampering",
+                  "description": "An exported key backup is brute-forced offline if the passphrase or KDF is weak.",
+                  "mitigation": "SEC-04: 12+ character passphrase, PBKDF2 600,000+ iterations, AES-GCM authenticated, versioned format. Verification: Verified on v1 (T-04.10: short passphrase refused, PBKDF2 600,000, authenticated header).",
+                  "modelType": "STRIDE",
+                  "new": false,
+                  "number": 4,
+                  "score": ""
+                }
+              ],
+              "hasOpenThreats": true,
+              "isALog": false,
+              "storesCredentials": true,
+              "isEncrypted": false,
+              "isSigned": false
+            }
+          },
+          {
+            "position": {
+              "x": 700,
+              "y": 160
+            },
+            "size": {
+              "width": 150,
+              "height": 150
+            },
+            "attrs": {
+              "text": {
+                "text": "Express HTTP API\n(auth, MFA, sessions,\nCSRF, policy)"
+              },
+              "body": {
+                "stroke": "red",
+                "strokeWidth": 2.5,
+                "strokeDasharray": null
+              }
+            },
+            "visible": true,
+            "shape": "process",
+            "zIndex": 6,
+            "ports": {
+              "groups": {
+                "top": {
+                  "position": "top",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                },
+                "right": {
+                  "position": "right",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                },
+                "bottom": {
+                  "position": "bottom",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                },
+                "left": {
+                  "position": "left",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                }
+              },
+              "items": [
+                {
+                  "group": "top",
+                  "id": "9e12a764-0ab0-515e-aa77-dae24f87b04d"
+                },
+                {
+                  "group": "right",
+                  "id": "edfbd4db-b048-5b77-bb0a-49d8942495c5"
+                },
+                {
+                  "group": "bottom",
+                  "id": "ea2ebc7b-df49-5287-b315-2be91bd6bc98"
+                },
+                {
+                  "group": "left",
+                  "id": "37b54194-b6aa-5fec-bffd-3dd4d79b9e14"
+                }
+              ]
+            },
+            "id": "e4847c00-02c1-5c8e-a230-544179d495ea",
+            "data": {
+              "name": "Express HTTP API\n(auth, MFA, sessions,\nCSRF, policy)",
+              "description": "REST API and page routes. Login and TOTP, Argon2id, session store, CSRF tokens, the central policy module, moderation and admin.",
+              "type": "tm.Process",
+              "isTrustBoundary": false,
+              "outOfScope": false,
+              "reasonOutOfScope": "",
+              "threats": [
+                {
+                  "id": "f038f3a9-b347-5f7f-a7c1-092f45f27743",
+                  "title": "TM-05 Password guessing and credential stuffing",
+                  "status": "Mitigated",
+                  "severity": "High",
+                  "type": "Spoofing",
+                  "description": "An attacker automates login attempts with leaked or common passwords.",
+                  "mitigation": "SEC-01: TOTP MFA, DB-backed lockout per account and IP with back-off, 12+ character passwords, common-password list.x). Verification: v1 Failed: forged X-Forwarded-For bypassed the per-IP lock (F-02, T-01.11, manual M-5). v2: proxy headers ignored unless TRUST_PROXY is set; T-01.11 passes.",
+                  "modelType": "STRIDE",
+                  "new": false,
+                  "number": 5,
+                  "score": ""
+                },
+                {
+                  "id": "d3fc6be1-3e97-58e0-8bcf-53c835b0e4d5",
+                  "title": "TM-06 MFA bypass through the pending-MFA session",
+                  "status": "Mitigated",
+                  "severity": "High",
+                  "type": "Spoofing",
+                  "description": "After a correct password, the half-authenticated session is used to call other APIs, or a TOTP code is replayed.",
+                  "mitigation": "SEC-01: pending-MFA session holds no userId; codes accepted once per time step. Verification: v1: pending session holds no userId (verified), but survived a password change (F-06). v2: revoked with the user's other sessions (T-02.6 f).",
+                  "modelType": "STRIDE",
+                  "new": false,
+                  "number": 6,
+                  "score": ""
+                },
+                {
+                  "id": "30716d5a-5cfd-59e1-9384-816259992b70",
+                  "title": "TM-07 Session hijacking or fixation",
+                  "status": "Mitigated",
+                  "severity": "High",
+                  "type": "Spoofing",
+                  "description": "A stolen or fixed session cookie is replayed, or an old session stays valid after logout or password change.",
+                  "mitigation": "SEC-02: new session ID on login, MFA and role change; idle 30 min, absolute 12 h; revoke all on password, MFA, suspension or role change; __Host- Secure HttpOnly SameSite=Strict cookie.x). Verification: Verified on v1 and v2 (T-02.1 to T-02.6, T-02.11). v2 stores no session before sign-in (F-05).",
+                  "modelType": "STRIDE",
+                  "new": false,
+                  "number": 7,
+                  "score": ""
+                },
+                {
+                  "id": "bc99f725-fef2-5ec6-a11f-b9c44b10c2c6",
+                  "title": "TM-08 Cross-site request forgery",
+                  "status": "Mitigated",
+                  "severity": "High",
+                  "type": "Elevation of privilege",
+                  "description": "A malicious site makes the victim's browser send state-changing requests (send message, change role, delete account).",
+                  "mitigation": "SEC-02: per-session CSRF token on POST, PUT, PATCH, DELETE; SameSite=Strict. Verification: Verified on v1 (T-02.7, manual M-3) and v2 (T-02.7; anonymous visitors use a signed double-submit cookie, F-05).",
+                  "modelType": "STRIDE",
+                  "new": false,
+                  "number": 8,
+                  "score": ""
+                },
+                {
+                  "id": "ed988c31-0950-56a5-a7e6-6da4de5333ea",
+                  "title": "TM-09 IDOR on chat, message, attachment and user IDs",
+                  "status": "Mitigated",
+                  "severity": "High",
+                  "type": "Elevation of privilege",
+                  "description": "Changing an ID in a request reads or changes another user's chat, message, file or account.",
+                  "mitigation": "SEC-03: central deny-by-default policy, object-level checks, 404 for non-members.x). Verification: Verified on v1 and v2 (T-03.1, manual M-6: 404 for real and unknown IDs alike).",
+                  "modelType": "STRIDE",
+                  "new": false,
+                  "number": 9,
+                  "score": ""
+                },
+                {
+                  "id": "4888dcf0-543c-5f77-93b2-33b96dc0dce6",
+                  "title": "TM-10 Mass assignment and role escalation",
+                  "status": "Mitigated",
+                  "severity": "High",
+                  "type": "Elevation of privilege",
+                  "description": "Extra fields such as role or suspended_until in a request body raise privileges; a moderator calls admin routes; the last admin is removed.",
+                  "mitigation": "SEC-03: per-endpoint body allow-lists, site role rules, last-admin protection, no self role change. Verification: Verified on v1 and v2 (T-03.4, T-03.6).",
+                  "modelType": "STRIDE",
+                  "new": false,
+                  "number": 10,
+                  "score": ""
+                },
+                {
+                  "id": "9a952b14-6ee1-5723-be44-06657a9eb412",
+                  "title": "TM-11 Public key substitution (server MITM)",
+                  "status": "Mitigated",
+                  "severity": "High",
+                  "type": "Spoofing",
+                  "description": "The key directory returns an attacker's public key, so E2E messages are encrypted to the attacker.",
+                  "mitigation": "SEC-04: key pinning on first use, safety numbers, sending blocked on key change, re-authentication and contact notification for key changes.x). Verification: v1 Failed: receivers verified against the key the server serves, so a swapped key made forged messages show and genuine ones disappear (F-11, T-04.4, manual M-9). v2: verification against pinned and accepted keys; messages under an unaccepted key are held (browser regression T-04.4, T-04.5). Residual: a new browser with no chat history trusts the first key it sees (trust on first use; safety numbers).",
+                  "modelType": "STRIDE",
+                  "new": false,
+                  "number": 11,
+                  "score": ""
+                },
+                {
+                  "id": "39e81413-5359-5198-8586-2dfc1b55dbab",
+                  "title": "TM-12 Username and email enumeration",
+                  "status": "Open",
+                  "severity": "Medium",
+                  "type": "Information disclosure",
+                  "description": "Registration and lookups reveal whether a username or email exists (listed as a limitation in SECURITY.md).",
+                  "mitigation": "Residual: not covered by SEC-01. Rate-limit registration or use a neutral response if time allows. Verification: v1: registration reveals taken usernames and emails with no limit (F-03, F-16). v2: 5 registrations per IP per hour, counted before the checks. Residual: email existence is still revealed one try at a time (needs email verification).",
+                  "modelType": "STRIDE",
+                  "new": false,
+                  "number": 12,
+                  "score": ""
+                },
+                {
+                  "id": "48832a67-5f90-5921-9cc9-bd856f58e714",
+                  "title": "TM-13 Lockout abuse",
+                  "status": "Open",
+                  "severity": "Medium",
+                  "type": "Denial of service",
+                  "description": "An attacker deliberately fails logins to lock a victim out (listed as a limitation in SECURITY.md).",
+                  "mitigation": "Residual, accepted: inherent to per-account lockout; back-off capped at 1 hour, MFA users still protected. Verification: Residual, accepted (verified behaviour in T-01.9).",
+                  "modelType": "STRIDE",
+                  "new": false,
+                  "number": 13,
+                  "score": ""
+                },
+                {
+                  "id": "ebf04727-cd55-5067-a2f8-88bd27792bcc",
+                  "title": "TM-14 Denial of security-relevant actions",
+                  "status": "Open",
+                  "severity": "Medium",
+                  "type": "Repudiation",
+                  "description": "A user or staff member denies changing a role, suspending a user or replacing keys.",
+                  "mitigation": "Partly: audit_log and key_events tables (v0/SEC-04). A tamper-evident log (SEC-07) is out of the v1 scope. Verification: Residual: out of scope (no tamper-evident log).",
+                  "modelType": "STRIDE",
+                  "new": false,
+                  "number": 14,
+                  "score": ""
+                }
+              ],
+              "hasOpenThreats": true,
+              "isWebApplication": true,
+              "privilegeLevel": ""
+            }
+          },
+          {
+            "position": {
+              "x": 700,
+              "y": 470
+            },
+            "size": {
+              "width": 130,
+              "height": 130
+            },
+            "attrs": {
+              "text": {
+                "text": "Socket.IO\nreal-time server"
+              },
+              "body": {
+                "stroke": "red",
+                "strokeWidth": 2.5,
+                "strokeDasharray": null
+              }
+            },
+            "visible": true,
+            "shape": "process",
+            "zIndex": 7,
+            "ports": {
+              "groups": {
+                "top": {
+                  "position": "top",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                },
+                "right": {
+                  "position": "right",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                },
+                "bottom": {
+                  "position": "bottom",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                },
+                "left": {
+                  "position": "left",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                }
+              },
+              "items": [
+                {
+                  "group": "top",
+                  "id": "01e266a8-322a-519b-908b-da50c2074d27"
+                },
+                {
+                  "group": "right",
+                  "id": "295b717b-7ba7-5d0a-8bc9-0e0f59245400"
+                },
+                {
+                  "group": "bottom",
+                  "id": "71637daf-dff6-510a-9c54-eb391f5bcae5"
+                },
+                {
+                  "group": "left",
+                  "id": "5cd92c8d-331d-5a92-bc7e-258f077d557d"
+                }
+              ]
+            },
+            "id": "6829de8c-56ee-5eed-8a16-dd1b76a01d6c",
+            "data": {
+              "name": "Socket.IO\nreal-time server",
+              "description": "Live delivery of messages, typing indicators, read receipts and presence over WebSocket or polling.",
+              "type": "tm.Process",
+              "isTrustBoundary": false,
+              "outOfScope": false,
+              "reasonOutOfScope": "",
+              "threats": [
+                {
+                  "id": "5e1522be-920a-5047-98e1-255952de7595",
+                  "title": "TM-15 Cross-site WebSocket hijacking",
+                  "status": "Mitigated",
+                  "severity": "High",
+                  "type": "Spoofing",
+                  "description": "A malicious site opens a socket with the victim's cookie and reads live events.",
+                  "mitigation": "SEC-02: Origin check on the handshake; SameSite=Strict cookie. Verification: Verified on v1 and v2 (T-02.10: foreign, null and look-alike origins refused).",
+                  "modelType": "STRIDE",
+                  "new": false,
+                  "number": 15,
+                  "score": ""
+                },
+                {
+                  "id": "112c6ce6-1758-5874-9145-2659ec347c6c",
+                  "title": "TM-16 Events for chats the user is not in",
+                  "status": "Mitigated",
+                  "severity": "Medium",
+                  "type": "Elevation of privilege",
+                  "description": "Emitting typing or read events, or joining rooms, for other chats.",
+                  "mitigation": "SEC-03: socket handlers call the policy module. Verification: Verified on v1 and v2 (T-03.7 socket events).",
+                  "modelType": "STRIDE",
+                  "new": false,
+                  "number": 16,
+                  "score": ""
+                },
+                {
+                  "id": "70bdc479-1e25-51a2-9974-afdf6d5de778",
+                  "title": "TM-17 Socket outlives the session",
+                  "status": "Mitigated",
+                  "severity": "Medium",
+                  "type": "Information disclosure",
+                  "description": "An open socket keeps receiving messages after logout, revocation, suspension or idle timeout.",
+                  "mitigation": "SEC-02: sessions revoked and sockets disconnected on these events; timeouts enforced for sockets. Verification: Verified on v1 and v2 (T-02.3, T-02.6).",
+                  "modelType": "STRIDE",
+                  "new": false,
+                  "number": 17,
+                  "score": ""
+                },
+                {
+                  "id": "ddc60db0-3a24-5091-8f47-9a381edc13c4",
+                  "title": "TM-18 Event flooding",
+                  "status": "Open",
+                  "severity": "Low",
+                  "type": "Denial of service",
+                  "description": "A client floods typing or read events.",
+                  "mitigation": "Residual: no per-socket rate limit requested in v1. Verification: Residual: no per-socket rate limit.",
+                  "modelType": "STRIDE",
+                  "new": false,
+                  "number": 18,
+                  "score": ""
+                }
+              ],
+              "hasOpenThreats": true,
+              "isWebApplication": false,
+              "privilegeLevel": ""
+            }
+          },
+          {
+            "position": {
+              "x": 930,
+              "y": 60
+            },
+            "size": {
+              "width": 130,
+              "height": 130
+            },
+            "attrs": {
+              "text": {
+                "text": "Upload and\nfile service\n(multer, sharp)"
+              },
+              "body": {
+                "stroke": "red",
+                "strokeWidth": 2.5,
+                "strokeDasharray": null
+              }
+            },
+            "visible": true,
+            "shape": "process",
+            "zIndex": 8,
+            "ports": {
+              "groups": {
+                "top": {
+                  "position": "top",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                },
+                "right": {
+                  "position": "right",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                },
+                "bottom": {
+                  "position": "bottom",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                },
+                "left": {
+                  "position": "left",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                }
+              },
+              "items": [
+                {
+                  "group": "top",
+                  "id": "a3719162-aadc-5a88-b533-6f71adbb4c10"
+                },
+                {
+                  "group": "right",
+                  "id": "0f1dd7aa-96ca-5f79-9e13-de37771e287c"
+                },
+                {
+                  "group": "bottom",
+                  "id": "fe4d4036-afb8-52d0-beb4-6cda0281044f"
+                },
+                {
+                  "group": "left",
+                  "id": "ccb711a4-e614-565e-bfac-5736659acf43"
+                }
+              ]
+            },
+            "id": "dc83fa80-cdd6-521f-89c9-6d3f917dd2ec",
+            "data": {
+              "name": "Upload and\nfile service\n(multer, sharp)",
+              "description": "Receives attachments and avatars, checks magic bytes, re-encodes images, serves files through an authorised route.",
+              "type": "tm.Process",
+              "isTrustBoundary": false,
+              "outOfScope": false,
+              "reasonOutOfScope": "",
+              "threats": [
+                {
+                  "id": "cd40db7e-503c-5639-8552-f2f25564e0ca",
+                  "title": "TM-19 Malicious file served inline",
+                  "status": "Mitigated",
+                  "severity": "High",
+                  "type": "Tampering",
+                  "description": "A polyglot image, SVG or HTML file runs script when opened from the app origin.",
+                  "mitigation": "SEC-05: magic-byte check, image re-encoding, no inline SVG or HTML, Content-Disposition, nosniff, sandbox CSP on file responses. Verification: Verified on v1 and v2 (T-05.4, T-05.5: content sniffing, re-encoding, sandbox CSP, attachment disposition).",
+                  "modelType": "STRIDE",
+                  "new": false,
+                  "number": 19,
+                  "score": ""
+                },
+                {
+                  "id": "08a3cdc5-5209-5eaa-8aad-b4153a0f61b3",
+                  "title": "TM-20 Storage exhaustion",
+                  "status": "Mitigated",
+                  "severity": "Medium",
+                  "type": "Denial of service",
+                  "description": "Many or large uploads fill the disk.",
+                  "mitigation": "SEC-05: per-user count, size and rate limits, orphan clean-up. Verification: v1 Failed: parallel requests bypassed every per-user limit and quota (F-12, T-05.7, manual M-7). v2: check and reservation in one synchronous step (20 of 30 parallel uploads, 5 of 20 against quota 5).",
+                  "modelType": "STRIDE",
+                  "new": false,
+                  "number": 20,
+                  "score": ""
+                },
+                {
+                  "id": "6deb0428-0c90-52c5-bc54-a39981ddd4aa",
+                  "title": "TM-21 Path traversal in file names",
+                  "status": "Mitigated",
+                  "severity": "Low",
+                  "type": "Tampering",
+                  "description": "A crafted file name writes or reads outside the upload folder.",
+                  "mitigation": "v0: random stored names, path.basename on read. Verify. Verification: Verified on v1 and v2 (T-05.6: 14 traversal attempts give 404).",
+                  "modelType": "STRIDE",
+                  "new": false,
+                  "number": 21,
+                  "score": ""
+                }
+              ],
+              "hasOpenThreats": true,
+              "isWebApplication": false,
+              "privilegeLevel": ""
+            }
+          },
+          {
+            "position": {
+              "x": 1110,
+              "y": 420
+            },
+            "size": {
+              "width": 210,
+              "height": 100
+            },
+            "attrs": {
+              "text": {
+                "text": "SQLite database\n(users, sessions, chats,\nmessages, throttle)"
+              },
+              "topLine": {
+                "stroke": "red",
+                "strokeWidth": 2.5,
+                "strokeDasharray": null
+              },
+              "bottomLine": {
+                "stroke": "red",
+                "strokeWidth": 2.5,
+                "strokeDasharray": null
+              }
+            },
+            "visible": true,
+            "shape": "store",
+            "zIndex": 9,
+            "ports": {
+              "groups": {
+                "top": {
+                  "position": "top",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                },
+                "right": {
+                  "position": "right",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                },
+                "bottom": {
+                  "position": "bottom",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                },
+                "left": {
+                  "position": "left",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                }
+              },
+              "items": [
+                {
+                  "group": "top",
+                  "id": "4c2569df-fd6e-52ef-b6ab-ad147b84062e"
+                },
+                {
+                  "group": "right",
+                  "id": "18d4a72b-2748-5ec2-97df-b742c6978139"
+                },
+                {
+                  "group": "bottom",
+                  "id": "a70d6045-e37b-5ed1-9d61-f620b7020473"
+                },
+                {
+                  "group": "left",
+                  "id": "44c49b08-6cbd-5eca-a3b3-2bfeb11311e9"
+                }
+              ]
+            },
+            "id": "fb38650f-ba65-5c15-8330-7f22065bf7ce",
+            "data": {
+              "name": "SQLite database\n(users, sessions, chats,\nmessages, throttle)",
+              "description": "better-sqlite3 file: accounts and hashes, sessions, chats, messages (standard ones AES-256-GCM encrypted, E2E ones ciphertext only), throttle counters.",
+              "type": "tm.Store",
+              "isTrustBoundary": false,
+              "outOfScope": false,
+              "reasonOutOfScope": "",
+              "threats": [
+                {
+                  "id": "638f2569-a30d-5a6d-b1a9-705d60571015",
+                  "title": "TM-22 Stolen database file",
+                  "status": "Open",
+                  "severity": "Medium",
+                  "type": "Information disclosure",
+                  "description": "A copied database exposes password hashes, session rows and message ciphertext.",
+                  "mitigation": "v0: standard messages AES-256-GCM at rest; SEC-01 Argon2id hashes. Residual: key file sits beside the DB (see TM key store). Verification: Partly: Argon2id and AES-GCM at rest verified; v2 also requires 16-byte GCM tags (F-14). Residual: the key file sits beside the database.",
+                  "modelType": "STRIDE",
+                  "new": false,
+                  "number": 22,
+                  "score": ""
+                },
+                {
+                  "id": "8552ec3a-9175-50a4-8bae-c741f25a2726",
+                  "title": "TM-23 Server-side forgery of E2E messages",
+                  "status": "Mitigated",
+                  "severity": "High",
+                  "type": "Tampering",
+                  "description": "Someone with database access changes the ciphertext or sender of an E2E message.",
+                  "mitigation": "SEC-04: ECDSA signature over chat, sender, counter, time and ciphertext, verified by receivers; replay detection. Verification: Server side verified on v1 and v2 (T-04.3: 17 forged, replayed or tampered messages refused). Receiver side: v1 Failed (F-11, F-10); v2 fixed (browser regression).",
+                  "modelType": "STRIDE",
+                  "new": false,
+                  "number": 23,
+                  "score": ""
+                },
+                {
+                  "id": "c6694d78-0a7c-5cb1-99cb-0c23b1032aa4",
+                  "title": "TM-24 SQL injection",
+                  "status": "Mitigated",
+                  "severity": "Medium",
+                  "type": "Tampering",
+                  "description": "User input reaches a SQL string.",
+                  "mitigation": "v0: prepared statements in better-sqlite3. Verify with SAST and manual review. Verification: Verified: prepared statements only; Semgrep, ESLint and ZAP active scan found no injection in v0, v1 or v2.",
+                  "modelType": "STRIDE",
+                  "new": false,
+                  "number": 24,
+                  "score": ""
+                }
+              ],
+              "hasOpenThreats": true,
+              "isALog": false,
+              "storesCredentials": true,
+              "isEncrypted": true,
+              "isSigned": false
+            }
+          },
+          {
+            "position": {
+              "x": 1130,
+              "y": 80
+            },
+            "size": {
+              "width": 190,
+              "height": 90
+            },
+            "attrs": {
+              "text": {
+                "text": "Upload storage\n(attachments, avatars)"
+              },
+              "topLine": {
+                "stroke": "red",
+                "strokeWidth": 2.5,
+                "strokeDasharray": null
+              },
+              "bottomLine": {
+                "stroke": "red",
+                "strokeWidth": 2.5,
+                "strokeDasharray": null
+              }
+            },
+            "visible": true,
+            "shape": "store",
+            "zIndex": 10,
+            "ports": {
+              "groups": {
+                "top": {
+                  "position": "top",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                },
+                "right": {
+                  "position": "right",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                },
+                "bottom": {
+                  "position": "bottom",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                },
+                "left": {
+                  "position": "left",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                }
+              },
+              "items": [
+                {
+                  "group": "top",
+                  "id": "8c6d0193-f19b-5d9a-8546-63c04f9e6522"
+                },
+                {
+                  "group": "right",
+                  "id": "b387bc60-69fd-596d-a6d4-682f59fcc91f"
+                },
+                {
+                  "group": "bottom",
+                  "id": "862d4c7e-773b-5821-bec3-34f2eaf4bc44"
+                },
+                {
+                  "group": "left",
+                  "id": "f311c642-7809-59ec-94b5-34549e606a3b"
+                }
+              ]
+            },
+            "id": "c5543dcf-f536-5929-86f3-d1af8b7c5c7c",
+            "data": {
+              "name": "Upload storage\n(attachments, avatars)",
+              "description": "Files on disk under uploads/. Standard-chat attachments are plain files; E2E attachments are ciphertext.",
+              "type": "tm.Store",
+              "isTrustBoundary": false,
+              "outOfScope": false,
+              "reasonOutOfScope": "",
+              "threats": [
+                {
+                  "id": "01e9a50f-442f-59a6-991b-5d719e923068",
+                  "title": "TM-25 Attachments readable on disk",
+                  "status": "Open",
+                  "severity": "Medium",
+                  "type": "Information disclosure",
+                  "description": "Standard-chat attachments are stored unencrypted on the host.",
+                  "mitigation": "Residual: at-rest encryption of attachments (SEC-06) is out of the v1 scope. Verification: Residual: out of scope (attachments are not encrypted at rest).",
+                  "modelType": "STRIDE",
+                  "new": false,
+                  "number": 25,
+                  "score": ""
+                }
+              ],
+              "hasOpenThreats": true,
+              "isALog": false,
+              "storesCredentials": false,
+              "isEncrypted": false,
+              "isSigned": false
+            }
+          },
+          {
+            "position": {
+              "x": 1110,
+              "y": 250
+            },
+            "size": {
+              "width": 190,
+              "height": 90
+            },
+            "attrs": {
+              "text": {
+                "text": "Server key file\n(data/server.key)"
+              },
+              "topLine": {
+                "stroke": "red",
+                "strokeWidth": 2.5,
+                "strokeDasharray": null
+              },
+              "bottomLine": {
+                "stroke": "red",
+                "strokeWidth": 2.5,
+                "strokeDasharray": null
+              }
+            },
+            "visible": true,
+            "shape": "store",
+            "zIndex": 11,
+            "ports": {
+              "groups": {
+                "top": {
+                  "position": "top",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                },
+                "right": {
+                  "position": "right",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                },
+                "bottom": {
+                  "position": "bottom",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                },
+                "left": {
+                  "position": "left",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                }
+              },
+              "items": [
+                {
+                  "group": "top",
+                  "id": "28211237-98ff-53d2-80fd-78a05e0ea04d"
+                },
+                {
+                  "group": "right",
+                  "id": "ecab48f3-6482-5983-a836-f5bc05cad6e9"
+                },
+                {
+                  "group": "bottom",
+                  "id": "867400cb-3e7b-5ee5-8d5e-a99d88823a08"
+                },
+                {
+                  "group": "left",
+                  "id": "4100549e-6c4c-5c8e-84ae-794eb3d146e5"
+                }
+              ]
+            },
+            "id": "d54cb22b-9fea-52c8-80cf-30320364c754",
+            "data": {
+              "name": "Server key file\n(data/server.key)",
+              "description": "AES-256 master key for standard-mode messages, or MESSAGE_KEY from the environment.",
+              "type": "tm.Store",
+              "isTrustBoundary": false,
+              "outOfScope": false,
+              "reasonOutOfScope": "",
+              "threats": [
+                {
+                  "id": "8bb3802d-199c-5cda-9408-3e185dd6a916",
+                  "title": "TM-26 Master key stored beside the data",
+                  "status": "Open",
+                  "severity": "Medium",
+                  "type": "Information disclosure",
+                  "description": "Anyone who copies the data volume gets both the key and the encrypted messages.",
+                  "mitigation": "Residual: key in environment or Docker secret and rotation (SEC-06) are out of the v1 scope. Verification: Residual: out of scope (key rotation, secrets store).",
+                  "modelType": "STRIDE",
+                  "new": false,
+                  "number": 26,
+                  "score": ""
+                }
+              ],
+              "hasOpenThreats": true,
+              "isALog": false,
+              "storesCredentials": true,
+              "isEncrypted": false,
+              "isSigned": false
+            }
+          },
+          {
+            "position": {
+              "x": 1110,
+              "y": 640
+            },
+            "size": {
+              "width": 210,
+              "height": 90
+            },
+            "attrs": {
+              "text": {
+                "text": "Audit and key-event log\n(audit_log, key_events)"
+              },
+              "topLine": {
+                "stroke": "red",
+                "strokeWidth": 2.5,
+                "strokeDasharray": null
+              },
+              "bottomLine": {
+                "stroke": "red",
+                "strokeWidth": 2.5,
+                "strokeDasharray": null
+              }
+            },
+            "visible": true,
+            "shape": "store",
+            "zIndex": 12,
+            "ports": {
+              "groups": {
+                "top": {
+                  "position": "top",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                },
+                "right": {
+                  "position": "right",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                },
+                "bottom": {
+                  "position": "bottom",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                },
+                "left": {
+                  "position": "left",
+                  "attrs": {
+                    "circle": {
+                      "r": 4,
+                      "magnet": true,
+                      "stroke": "#5F95FF",
+                      "strokeWidth": 1,
+                      "fill": "#fff",
+                      "style": {
+                        "visibility": "hidden"
+                      }
+                    }
+                  }
+                }
+              },
+              "items": [
+                {
+                  "group": "top",
+                  "id": "d7e78d1f-0a63-5545-ae4f-a14a980b0b61"
+                },
+                {
+                  "group": "right",
+                  "id": "e4bde82f-5d49-5ca6-a31a-9dff4544e202"
+                },
+                {
+                  "group": "bottom",
+                  "id": "3783af1e-1db8-5131-9c7e-b57fd09f6eaa"
+                },
+                {
+                  "group": "left",
+                  "id": "505b364a-6dc7-534b-900c-c0ec1329e305"
+                }
+              ]
+            },
+            "id": "1dab1ee3-7c02-5547-8061-9cf6622c0559",
+            "data": {
+              "name": "Audit and key-event log\n(audit_log, key_events)",
+              "description": "Security events: admin and moderation actions, key changes.",
+              "type": "tm.Store",
+              "isTrustBoundary": false,
+              "outOfScope": false,
+              "reasonOutOfScope": "",
+              "threats": [
+                {
+                  "id": "52638775-197c-5c56-ac34-734375f90bbc",
+                  "title": "TM-27 Log entries edited or deleted",
+                  "status": "Open",
+                  "severity": "Low",
+                  "type": "Tampering",
+                  "description": "An insider with DB access removes evidence.",
+                  "mitigation": "Residual: hash-chained log (SEC-07) is out of the v1 scope. Verification: Residual: out of scope.",
+                  "modelType": "STRIDE",
+                  "new": false,
+                  "number": 27,
+                  "score": ""
+                }
+              ],
+              "hasOpenThreats": true,
+              "isALog": true,
+              "storesCredentials": false,
+              "isEncrypted": false,
+              "isSigned": false
+            }
+          },
+          {
+            "shape": "flow",
+            "attrs": {
+              "line": {
+                "stroke": "#333333",
+                "targetMarker": {
+                  "name": "block"
+                },
+                "sourceMarker": {
+                  "name": ""
+                },
+                "strokeDasharray": null
+              }
+            },
+            "width": 200,
+            "height": 100,
+            "zIndex": 113,
+            "labels": [
+              {
+                "markup": [
+                  {
+                    "tagName": "ellipse",
+                    "selector": "labelBody"
+                  },
+                  {
+                    "tagName": "text",
+                    "selector": "labelText"
+                  }
+                ],
+                "attrs": {
+                  "labelText": {
+                    "text": "Credentials, TOTP,\nmessages, files",
+                    "textAnchor": "middle",
+                    "textVerticalAnchor": "middle"
+                  },
+                  "labelBody": {
+                    "ref": "labelText",
+                    "refRx": "50%",
+                    "refRy": "60%",
+                    "fill": "#fff",
+                    "strokeWidth": 0
+                  }
+                },
+                "position": 0.5
+              }
+            ],
+            "connector": "smooth",
+            "data": {
+              "type": "tm.Flow",
+              "name": "Credentials, TOTP,\nmessages, files",
+              "description": "",
+              "outOfScope": false,
+              "reasonOutOfScope": "",
+              "hasOpenThreats": false,
+              "isBidirectional": false,
+              "isEncrypted": false,
+              "isPublicNetwork": false,
+              "protocol": "",
+              "threats": [],
+              "isTrustBoundary": false
+            },
+            "id": "c3fb5d46-bbed-5daf-939f-e600d5b2c9f0",
+            "source": {
+              "cell": "f1c9128b-91da-554d-895d-8fa0b1c362db",
+              "port": "3915c37a-33c8-5fa1-aed9-5d8ff0867e9d"
+            },
+            "target": {
+              "cell": "580b588b-a3f3-5472-bfda-b22884d7d9b5",
+              "port": "c5011ce8-2ee5-59c5-bd51-bb2d9df2c628"
+            },
+            "vertices": []
+          },
+          {
+            "shape": "flow",
+            "attrs": {
+              "line": {
+                "stroke": "#333333",
+                "targetMarker": {
+                  "name": "block"
+                },
+                "sourceMarker": {
+                  "name": ""
+                },
+                "strokeDasharray": null
+              }
+            },
+            "width": 200,
+            "height": 100,
+            "zIndex": 114,
+            "labels": [
+              {
+                "markup": [
+                  {
+                    "tagName": "ellipse",
+                    "selector": "labelBody"
+                  },
+                  {
+                    "tagName": "text",
+                    "selector": "labelText"
+                  }
+                ],
+                "attrs": {
+                  "labelText": {
+                    "text": "Moderation and\nadmin actions",
+                    "textAnchor": "middle",
+                    "textVerticalAnchor": "middle"
+                  },
+                  "labelBody": {
+                    "ref": "labelText",
+                    "refRx": "50%",
+                    "refRy": "60%",
+                    "fill": "#fff",
+                    "strokeWidth": 0
+                  }
+                },
+                "position": 0.5
+              }
+            ],
+            "connector": "smooth",
+            "data": {
+              "type": "tm.Flow",
+              "name": "Moderation and\nadmin actions",
+              "description": "",
+              "outOfScope": false,
+              "reasonOutOfScope": "",
+              "hasOpenThreats": false,
+              "isBidirectional": false,
+              "isEncrypted": false,
+              "isPublicNetwork": false,
+              "protocol": "",
+              "threats": [],
+              "isTrustBoundary": false
+            },
+            "id": "64435459-93c2-5a52-b47c-604a9fbe83ee",
+            "source": {
+              "cell": "d90ea1ba-454e-5501-b121-ba8463173757",
+              "port": "4a568344-24ac-5840-9e90-0650e24f9087"
+            },
+            "target": {
+              "cell": "580b588b-a3f3-5472-bfda-b22884d7d9b5",
+              "port": "c5011ce8-2ee5-59c5-bd51-bb2d9df2c628"
+            },
+            "vertices": []
+          },
+          {
+            "shape": "flow",
+            "attrs": {
+              "line": {
+                "stroke": "#333333",
+                "targetMarker": {
+                  "name": "block"
+                },
+                "sourceMarker": {
+                  "name": "block"
+                },
+                "strokeDasharray": null
+              }
+            },
+            "width": 200,
+            "height": 100,
+            "zIndex": 115,
+            "labels": [
+              {
+                "markup": [
+                  {
+                    "tagName": "ellipse",
+                    "selector": "labelBody"
+                  },
+                  {
+                    "tagName": "text",
+                    "selector": "labelText"
+                  }
+                ],
+                "attrs": {
+                  "labelText": {
+                    "text": "Private keys,\npinned keys",
+                    "textAnchor": "middle",
+                    "textVerticalAnchor": "middle"
+                  },
+                  "labelBody": {
+                    "ref": "labelText",
+                    "refRx": "50%",
+                    "refRy": "60%",
+                    "fill": "#fff",
+                    "strokeWidth": 0
+                  }
+                },
+                "position": 0.5
+              }
+            ],
+            "connector": "smooth",
+            "data": {
+              "type": "tm.Flow",
+              "name": "Private keys,\npinned keys",
+              "description": "",
+              "outOfScope": false,
+              "reasonOutOfScope": "",
+              "hasOpenThreats": false,
+              "isBidirectional": true,
+              "isEncrypted": false,
+              "isPublicNetwork": false,
+              "protocol": "",
+              "threats": [],
+              "isTrustBoundary": false
+            },
+            "id": "7149b189-9bff-50bc-983a-960cde6e415b",
+            "source": {
+              "cell": "580b588b-a3f3-5472-bfda-b22884d7d9b5",
+              "port": "f7eecaee-8eb0-5578-933f-ed676f6d8ec0"
+            },
+            "target": {
+              "cell": "7b5b65a4-6f85-5aaf-9885-c60e15e1231b",
+              "port": "9131da2d-1bee-5988-9ae5-13778eab0f87"
+            },
+            "vertices": []
+          },
+          {
+            "shape": "flow",
+            "attrs": {
+              "line": {
+                "stroke": "red",
+                "targetMarker": {
+                  "name": "block"
+                },
+                "sourceMarker": {
+                  "name": "block"
+                },
+                "strokeDasharray": null
+              }
+            },
+            "width": 200,
+            "height": 100,
+            "zIndex": 116,
+            "labels": [
+              {
+                "markup": [
+                  {
+                    "tagName": "ellipse",
+                    "selector": "labelBody"
+                  },
+                  {
+                    "tagName": "text",
+                    "selector": "labelText"
+                  }
+                ],
+                "attrs": {
+                  "labelText": {
+                    "text": "HTTPS REST:\ncookie, CSRF token,\npublic keys",
+                    "textAnchor": "middle",
+                    "textVerticalAnchor": "middle"
+                  },
+                  "labelBody": {
+                    "ref": "labelText",
+                    "refRx": "50%",
+                    "refRy": "60%",
+                    "fill": "#fff",
+                    "strokeWidth": 0
+                  }
+                },
+                "position": 0.5
+              }
+            ],
+            "connector": "smooth",
+            "data": {
+              "type": "tm.Flow",
+              "name": "HTTPS REST:\ncookie, CSRF token,\npublic keys",
+              "description": "",
+              "outOfScope": false,
+              "reasonOutOfScope": "",
+              "hasOpenThreats": true,
+              "isBidirectional": true,
+              "isEncrypted": true,
+              "isPublicNetwork": true,
+              "protocol": "HTTPS (HTTP locally)",
+              "threats": [
+                {
+                  "id": "b28f4d85-b462-5bf2-b54c-75e35fb2acba",
+                  "title": "TM-28 Traffic in clear text locally",
+                  "status": "Open",
+                  "severity": "Medium",
+                  "type": "Information disclosure",
+                  "description": "The local deployment runs on plain HTTP, so the cookie is not Secure and HSTS is not sent.",
+                  "mitigation": "Deployment: serve over HTTPS behind a proxy; README documents it. Demo runs on localhost. Verification: Deployment: HTTPS verified through Caddy (T-02.8, HSTS). v2: TRUST_PROXY must be set behind the proxy, and production refuses a placeholder SESSION_SECRET.",
+                  "modelType": "STRIDE",
+                  "new": false,
+                  "number": 28,
+                  "score": ""
+                }
+              ],
+              "isTrustBoundary": false
+            },
+            "id": "5401e802-69a4-5ba2-9458-5fc50a282680",
+            "source": {
+              "cell": "580b588b-a3f3-5472-bfda-b22884d7d9b5",
+              "port": "1716624b-57ba-5ca4-8dba-b614e41e5946"
+            },
+            "target": {
+              "cell": "e4847c00-02c1-5c8e-a230-544179d495ea",
+              "port": "37b54194-b6aa-5fec-bffd-3dd4d79b9e14"
+            },
+            "vertices": []
+          },
+          {
+            "shape": "flow",
+            "attrs": {
+              "line": {
+                "stroke": "#333333",
+                "targetMarker": {
+                  "name": "block"
+                },
+                "sourceMarker": {
+                  "name": "block"
+                },
+                "strokeDasharray": null
+              }
+            },
+            "width": 200,
+            "height": 100,
+            "zIndex": 117,
+            "labels": [
+              {
+                "markup": [
+                  {
+                    "tagName": "ellipse",
+                    "selector": "labelBody"
+                  },
+                  {
+                    "tagName": "text",
+                    "selector": "labelText"
+                  }
+                ],
+                "attrs": {
+                  "labelText": {
+                    "text": "WebSocket events:\nmessages, typing,\nreceipts",
+                    "textAnchor": "middle",
+                    "textVerticalAnchor": "middle"
+                  },
+                  "labelBody": {
+                    "ref": "labelText",
+                    "refRx": "50%",
+                    "refRy": "60%",
+                    "fill": "#fff",
+                    "strokeWidth": 0
+                  }
+                },
+                "position": 0.5
+              }
+            ],
+            "connector": "smooth",
+            "data": {
+              "type": "tm.Flow",
+              "name": "WebSocket events:\nmessages, typing,\nreceipts",
+              "description": "",
+              "outOfScope": false,
+              "reasonOutOfScope": "",
+              "hasOpenThreats": false,
+              "isBidirectional": true,
+              "isEncrypted": true,
+              "isPublicNetwork": true,
+              "protocol": "WSS (WS locally)",
+              "threats": [],
+              "isTrustBoundary": false
+            },
+            "id": "d427765b-519a-5b3c-8ece-80cf376ced75",
+            "source": {
+              "cell": "580b588b-a3f3-5472-bfda-b22884d7d9b5",
+              "port": "1716624b-57ba-5ca4-8dba-b614e41e5946"
+            },
+            "target": {
+              "cell": "6829de8c-56ee-5eed-8a16-dd1b76a01d6c",
+              "port": "5cd92c8d-331d-5a92-bc7e-258f077d557d"
+            },
+            "vertices": []
+          },
+          {
+            "shape": "flow",
+            "attrs": {
+              "line": {
+                "stroke": "#333333",
+                "targetMarker": {
+                  "name": "block"
+                },
+                "sourceMarker": {
+                  "name": "block"
+                },
+                "strokeDasharray": null
+              }
+            },
+            "width": 200,
+            "height": 100,
+            "zIndex": 118,
+            "labels": [
+              {
+                "markup": [
+                  {
+                    "tagName": "ellipse",
+                    "selector": "labelBody"
+                  },
+                  {
+                    "tagName": "text",
+                    "selector": "labelText"
+                  }
+                ],
+                "attrs": {
+                  "labelText": {
+                    "text": "Multipart uploads,\nfile downloads",
+                    "textAnchor": "middle",
+                    "textVerticalAnchor": "middle"
+                  },
+                  "labelBody": {
+                    "ref": "labelText",
+                    "refRx": "50%",
+                    "refRy": "60%",
+                    "fill": "#fff",
+                    "strokeWidth": 0
+                  }
+                },
+                "position": 0.5
+              }
+            ],
+            "connector": "smooth",
+            "data": {
+              "type": "tm.Flow",
+              "name": "Multipart uploads,\nfile downloads",
+              "description": "",
+              "outOfScope": false,
+              "reasonOutOfScope": "",
+              "hasOpenThreats": false,
+              "isBidirectional": true,
+              "isEncrypted": false,
+              "isPublicNetwork": false,
+              "protocol": "",
+              "threats": [],
+              "isTrustBoundary": false
+            },
+            "id": "b48bbe1e-4c4a-5929-89cc-272014557866",
+            "source": {
+              "cell": "e4847c00-02c1-5c8e-a230-544179d495ea",
+              "port": "edfbd4db-b048-5b77-bb0a-49d8942495c5"
+            },
+            "target": {
+              "cell": "dc83fa80-cdd6-521f-89c9-6d3f917dd2ec",
+              "port": "ccb711a4-e614-565e-bfac-5736659acf43"
+            },
+            "vertices": []
+          },
+          {
+            "shape": "flow",
+            "attrs": {
+              "line": {
+                "stroke": "#333333",
+                "targetMarker": {
+                  "name": "block"
+                },
+                "sourceMarker": {
+                  "name": "block"
+                },
+                "strokeDasharray": null
+              }
+            },
+            "width": 200,
+            "height": 100,
+            "zIndex": 119,
+            "labels": [
+              {
+                "markup": [
+                  {
+                    "tagName": "ellipse",
+                    "selector": "labelBody"
+                  },
+                  {
+                    "tagName": "text",
+                    "selector": "labelText"
+                  }
+                ],
+                "attrs": {
+                  "labelText": {
+                    "text": "Re-encoded files",
+                    "textAnchor": "middle",
+                    "textVerticalAnchor": "middle"
+                  },
+                  "labelBody": {
+                    "ref": "labelText",
+                    "refRx": "50%",
+                    "refRy": "60%",
+                    "fill": "#fff",
+                    "strokeWidth": 0
+                  }
+                },
+                "position": 0.5
+              }
+            ],
+            "connector": "smooth",
+            "data": {
+              "type": "tm.Flow",
+              "name": "Re-encoded files",
+              "description": "",
+              "outOfScope": false,
+              "reasonOutOfScope": "",
+              "hasOpenThreats": false,
+              "isBidirectional": true,
+              "isEncrypted": false,
+              "isPublicNetwork": false,
+              "protocol": "",
+              "threats": [],
+              "isTrustBoundary": false
+            },
+            "id": "4190b509-7cc7-50d6-9089-b602c251b0ad",
+            "source": {
+              "cell": "dc83fa80-cdd6-521f-89c9-6d3f917dd2ec",
+              "port": "0f1dd7aa-96ca-5f79-9e13-de37771e287c"
+            },
+            "target": {
+              "cell": "c5543dcf-f536-5929-86f3-d1af8b7c5c7c",
+              "port": "f311c642-7809-59ec-94b5-34549e606a3b"
+            },
+            "vertices": []
+          },
+          {
+            "shape": "flow",
+            "attrs": {
+              "line": {
+                "stroke": "#333333",
+                "targetMarker": {
+                  "name": "block"
+                },
+                "sourceMarker": {
+                  "name": "block"
+                },
+                "strokeDasharray": null
+              }
+            },
+            "width": 200,
+            "height": 100,
+            "zIndex": 120,
+            "labels": [
+              {
+                "markup": [
+                  {
+                    "tagName": "ellipse",
+                    "selector": "labelBody"
+                  },
+                  {
+                    "tagName": "text",
+                    "selector": "labelText"
+                  }
+                ],
+                "attrs": {
+                  "labelText": {
+                    "text": "SQL (prepared\nstatements)",
+                    "textAnchor": "middle",
+                    "textVerticalAnchor": "middle"
+                  },
+                  "labelBody": {
+                    "ref": "labelText",
+                    "refRx": "50%",
+                    "refRy": "60%",
+                    "fill": "#fff",
+                    "strokeWidth": 0
+                  }
+                },
+                "position": 0.5
+              }
+            ],
+            "connector": "smooth",
+            "data": {
+              "type": "tm.Flow",
+              "name": "SQL (prepared\nstatements)",
+              "description": "",
+              "outOfScope": false,
+              "reasonOutOfScope": "",
+              "hasOpenThreats": false,
+              "isBidirectional": true,
+              "isEncrypted": false,
+              "isPublicNetwork": false,
+              "protocol": "",
+              "threats": [],
+              "isTrustBoundary": false
+            },
+            "id": "27692f29-f6bb-52f1-a97b-b198ce2c7558",
+            "source": {
+              "cell": "e4847c00-02c1-5c8e-a230-544179d495ea",
+              "port": "edfbd4db-b048-5b77-bb0a-49d8942495c5"
+            },
+            "target": {
+              "cell": "fb38650f-ba65-5c15-8330-7f22065bf7ce",
+              "port": "44c49b08-6cbd-5eca-a3b3-2bfeb11311e9"
+            },
+            "vertices": []
+          },
+          {
+            "shape": "flow",
+            "attrs": {
+              "line": {
+                "stroke": "#333333",
+                "targetMarker": {
+                  "name": "block"
+                },
+                "sourceMarker": {
+                  "name": "block"
+                },
+                "strokeDasharray": null
+              }
+            },
+            "width": 200,
+            "height": 100,
+            "zIndex": 121,
+            "labels": [
+              {
+                "markup": [
+                  {
+                    "tagName": "ellipse",
+                    "selector": "labelBody"
+                  },
+                  {
+                    "tagName": "text",
+                    "selector": "labelText"
+                  }
+                ],
+                "attrs": {
+                  "labelText": {
+                    "text": "Membership checks,\nreceipts",
+                    "textAnchor": "middle",
+                    "textVerticalAnchor": "middle"
+                  },
+                  "labelBody": {
+                    "ref": "labelText",
+                    "refRx": "50%",
+                    "refRy": "60%",
+                    "fill": "#fff",
+                    "strokeWidth": 0
+                  }
+                },
+                "position": 0.5
+              }
+            ],
+            "connector": "smooth",
+            "data": {
+              "type": "tm.Flow",
+              "name": "Membership checks,\nreceipts",
+              "description": "",
+              "outOfScope": false,
+              "reasonOutOfScope": "",
+              "hasOpenThreats": false,
+              "isBidirectional": true,
+              "isEncrypted": false,
+              "isPublicNetwork": false,
+              "protocol": "",
+              "threats": [],
+              "isTrustBoundary": false
+            },
+            "id": "e6a55ae0-19de-502e-98b8-b791c7dd44f9",
+            "source": {
+              "cell": "6829de8c-56ee-5eed-8a16-dd1b76a01d6c",
+              "port": "295b717b-7ba7-5d0a-8bc9-0e0f59245400"
+            },
+            "target": {
+              "cell": "fb38650f-ba65-5c15-8330-7f22065bf7ce",
+              "port": "44c49b08-6cbd-5eca-a3b3-2bfeb11311e9"
+            },
+            "vertices": []
+          },
+          {
+            "shape": "flow",
+            "attrs": {
+              "line": {
+                "stroke": "#333333",
+                "targetMarker": {
+                  "name": "block"
+                },
+                "sourceMarker": {
+                  "name": ""
+                },
+                "strokeDasharray": null
+              }
+            },
+            "width": 200,
+            "height": 100,
+            "zIndex": 122,
+            "labels": [
+              {
+                "markup": [
+                  {
+                    "tagName": "ellipse",
+                    "selector": "labelBody"
+                  },
+                  {
+                    "tagName": "text",
+                    "selector": "labelText"
+                  }
+                ],
+                "attrs": {
+                  "labelText": {
+                    "text": "Session checks,\nrevoke and disconnect",
+                    "textAnchor": "middle",
+                    "textVerticalAnchor": "middle"
+                  },
+                  "labelBody": {
+                    "ref": "labelText",
+                    "refRx": "50%",
+                    "refRy": "60%",
+                    "fill": "#fff",
+                    "strokeWidth": 0
+                  }
+                },
+                "position": 0.5
+              }
+            ],
+            "connector": "smooth",
+            "data": {
+              "type": "tm.Flow",
+              "name": "Session checks,\nrevoke and disconnect",
+              "description": "",
+              "outOfScope": false,
+              "reasonOutOfScope": "",
+              "hasOpenThreats": false,
+              "isBidirectional": false,
+              "isEncrypted": false,
+              "isPublicNetwork": false,
+              "protocol": "",
+              "threats": [],
+              "isTrustBoundary": false
+            },
+            "id": "3ea4c3de-8add-5687-be1e-0311bd4b5785",
+            "source": {
+              "cell": "e4847c00-02c1-5c8e-a230-544179d495ea",
+              "port": "ea2ebc7b-df49-5287-b315-2be91bd6bc98"
+            },
+            "target": {
+              "cell": "6829de8c-56ee-5eed-8a16-dd1b76a01d6c",
+              "port": "01e266a8-322a-519b-908b-da50c2074d27"
+            },
+            "vertices": []
+          },
+          {
+            "shape": "flow",
+            "attrs": {
+              "line": {
+                "stroke": "#333333",
+                "targetMarker": {
+                  "name": "block"
+                },
+                "sourceMarker": {
+                  "name": ""
+                },
+                "strokeDasharray": null
+              }
+            },
+            "width": 200,
+            "height": 100,
+            "zIndex": 123,
+            "labels": [
+              {
+                "markup": [
+                  {
+                    "tagName": "ellipse",
+                    "selector": "labelBody"
+                  },
+                  {
+                    "tagName": "text",
+                    "selector": "labelText"
+                  }
+                ],
+                "attrs": {
+                  "labelText": {
+                    "text": "Master key",
+                    "textAnchor": "middle",
+                    "textVerticalAnchor": "middle"
+                  },
+                  "labelBody": {
+                    "ref": "labelText",
+                    "refRx": "50%",
+                    "refRy": "60%",
+                    "fill": "#fff",
+                    "strokeWidth": 0
+                  }
+                },
+                "position": 0.5
+              }
+            ],
+            "connector": "smooth",
+            "data": {
+              "type": "tm.Flow",
+              "name": "Master key",
+              "description": "",
+              "outOfScope": false,
+              "reasonOutOfScope": "",
+              "hasOpenThreats": false,
+              "isBidirectional": false,
+              "isEncrypted": false,
+              "isPublicNetwork": false,
+              "protocol": "",
+              "threats": [],
+              "isTrustBoundary": false
+            },
+            "id": "31b5369e-e0f3-5842-a244-b8761416b80e",
+            "source": {
+              "cell": "d54cb22b-9fea-52c8-80cf-30320364c754",
+              "port": "4100549e-6c4c-5c8e-84ae-794eb3d146e5"
+            },
+            "target": {
+              "cell": "e4847c00-02c1-5c8e-a230-544179d495ea",
+              "port": "edfbd4db-b048-5b77-bb0a-49d8942495c5"
+            },
+            "vertices": []
+          },
+          {
+            "shape": "flow",
+            "attrs": {
+              "line": {
+                "stroke": "#333333",
+                "targetMarker": {
+                  "name": "block"
+                },
+                "sourceMarker": {
+                  "name": ""
+                },
+                "strokeDasharray": null
+              }
+            },
+            "width": 200,
+            "height": 100,
+            "zIndex": 124,
+            "labels": [
+              {
+                "markup": [
+                  {
+                    "tagName": "ellipse",
+                    "selector": "labelBody"
+                  },
+                  {
+                    "tagName": "text",
+                    "selector": "labelText"
+                  }
+                ],
+                "attrs": {
+                  "labelText": {
+                    "text": "Security events",
+                    "textAnchor": "middle",
+                    "textVerticalAnchor": "middle"
+                  },
+                  "labelBody": {
+                    "ref": "labelText",
+                    "refRx": "50%",
+                    "refRy": "60%",
+                    "fill": "#fff",
+                    "strokeWidth": 0
+                  }
+                },
+                "position": 0.5
+              }
+            ],
+            "connector": "smooth",
+            "data": {
+              "type": "tm.Flow",
+              "name": "Security events",
+              "description": "",
+              "outOfScope": false,
+              "reasonOutOfScope": "",
+              "hasOpenThreats": false,
+              "isBidirectional": false,
+              "isEncrypted": false,
+              "isPublicNetwork": false,
+              "protocol": "",
+              "threats": [],
+              "isTrustBoundary": false
+            },
+            "id": "a84ed261-4c23-504b-93c4-049264706500",
+            "source": {
+              "cell": "e4847c00-02c1-5c8e-a230-544179d495ea",
+              "port": "ea2ebc7b-df49-5287-b315-2be91bd6bc98"
+            },
+            "target": {
+              "cell": "1dab1ee3-7c02-5547-8061-9cf6622c0559",
+              "port": "d7e78d1f-0a63-5545-ae4f-a14a980b0b61"
+            },
+            "vertices": []
+          }
+        ]
+      }
+    ],
+    "diagramTop": 1,
+    "reviewer": "",
+    "threatTop": 28
+  },
+  "released_at": "2026-11-29"
+}

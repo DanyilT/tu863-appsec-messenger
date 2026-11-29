@@ -1,0 +1,53 @@
+SEC-04 browser tests not rerun before (T-04.1, T-04.9, T-04.10, T-04.11), v2 (commit 95519d4), 2026-11-29 21:13-21:16 UTC
+Browser: Chromium (Chrome/156.0.8078.100), http://localhost:3005 (v2, TRUST_PROXY unset).
+Browser user: e4a_mx2c5twh (id 29). Peer: e4b_mx2c5twh (id 30), played by testing/scripts/sec04.mjs (Node, own implementation of the protocol).
+Script output: EV-R-04-peer-scripts.txt. Steps marked UI were clicked in the app; CONSOLE steps ran inspection code in the page.
+Same steps as the v1 run in ../EV-04-browser.txt.
+
+## T-04.10 (part) backup passphrase in the key-creation dialog (UI)
+   11-character passphrase "elevenchars": refused, "The backup passphrase must be at least 12 characters" (screenshot EV-R-04.10a)
+   keys then created with "Skip the backup" ticked (no file download in the test browser); profile shows "Your key fingerprint"
+
+## T-04.1 private keys are non-extractable (CONSOLE, after creating keys in the UI)
+   IndexedDB "messenger-e2e" version 2, stores keys, known, seen; key record fields: userId, v, encPriv, signPriv, encPub, signPub, extractable, createdAt
+   encPriv: private RSA-OAEP 2048, extractable false, usages [decrypt]
+   signPriv: private ECDSA P-256, extractable false, usages [sign]   (a separate signing pair)
+   crypto.subtle.exportKey('jwk' | 'pkcs8', encPriv): refused, InvalidAccessError: key is not extractable
+   crypto.subtle.exportKey('jwk' | 'pkcs8', signPriv): refused, InvalidAccessError: key is not extractable
+   crypto.subtle.wrapKey('jwk', signPriv | encPriv, AES-KW key): refused, InvalidAccessError
+   the public halves in IndexedDB match what the server publishes (/api/me): true
+>> T-04.1: PASS (as v1)
+
+## Interoperability (UI): sec04.mjs peer-chat, e4b opens e2e chat 16 and sends a text (263) and an encrypted 160x90 PNG (264, attachment 95)
+   browser shows "Hello from the Node peer mx2c7bjb" 🔏 and "An encrypted image" with the decrypted picture 🔏 (screenshot EV-R-04.9a)
+   browser user types "Reply typed in the browser on v2 77" and presses Enter (UI): message 265, shown once with 🔏 (F-17 fix holds)
+
+## T-04.9 the server only stores ciphertext
+   the browser's POST /api/chats/16/messages response (network panel): body {"v":2,"iv":...,"ct":...,"keys":{"29":...,"30":...}}, counter 1, sig
+   Node peer (sec04.mjs peer-read): signature of message 265 valid with e4a's published key; decrypted {"t":"Reply typed in the browser on v2 77","a":[]}
+   rows 263, 264, 265 hold {"v":2,"iv":...,"ct":...}; plaintext of either side ("Reply typed ...", "Hello from the Node peer ...", "An encrypted image")
+      found in: messages table 0, raw data/messenger.db 0, -wal 0, -shm 0, uploads/ 0
+   stored image blob (attachment 95, 520 bytes) starts 56a9 c6e6 a5ea 12c8 ... (no PNG header: ciphertext); served as application/octet-stream
+>> T-04.9: PASS (as v1)
+
+## T-04.11 attachment integrity
+   HARNESS flipped byte 20 of the encrypted image on disk (attachment 95, sec04.mjs tamper-blob)
+   cache-bypassing fetch: served SHA-256 179B8A31... vs signed A9E5C48B...
+   after a full reload: "🔒 Could not decrypt image" (screenshot EV-R-04.11); the download link gives the toast "Attachment failed its integrity check"
+   attachment response headers: application/octet-stream; Content-Disposition: attachment; filename="encrypted.bin"; CSP sandbox; default-src 'none';
+      nosniff; X-Frame-Options DENY; Cache-Control private, max-age=3600 (as v1, a normal reload can show the cached copy)
+   HARNESS undone: tamper-blob run again flips the byte back; served SHA-256 A9E5C48B... again; after reload the image decrypts (160x90)
+>> T-04.11: PASS (as v1)
+
+## T-04.10 key backup (CONSOLE, the app's own E2E.makeBackup / readBackup with freshly generated keys)
+   11-character passphrase: refused "The backup passphrase must be at least 12 characters" (also in the UI, EV-R-04.10a)
+   header: {"app":"messenger-e2e-backup","v":2,"kdf":{"name":"PBKDF2","hash":"SHA-256","iterations":600000,"salt":16 bytes},"cipher":{"name":"AES-GCM","iv":12 bytes}}
+   private key material in clear in the file: false; make 75 ms, read 75 ms (Chromium)
+   right passphrase: accepted, the same keys restored
+   wrong passphrase: refused "Wrong passphrase, or the backup was modified"
+   iterations 1000: refused "Backup uses unsupported or weak key-derivation settings"; kdf hash SHA-1: refused (same)
+   iterations 700000 (allowed value but header changed): refused "Wrong passphrase, or the backup was modified" (header is authenticated data)
+   salt changed / cipher IV changed / one data character changed: refused "Wrong passphrase, or the backup was modified"
+   version 1: refused "Unsupported backup version (1). ..."; not JSON: refused "Not a valid backup file"
+   note: only the length is checked; "aaaaaaaaaaaa" is accepted (as v1; the criterion asks for length only)
+>> T-04.10: PASS (as v1)

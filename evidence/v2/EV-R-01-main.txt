@@ -1,0 +1,121 @@
+SEC-01 tests, phase main, messenger v1 95519d4, 2026-11-29T02:56:14.271Z, base http://localhost:3005
+
+## T-01.13 password policy (criterion 6)
+   11 characters: 400 {"error":"Password must be at least 12 characters"}
+   common: password1234: 400 {"error":"That password is too common. Choose something less guessable."}
+   common with leet: P@ssw0rd2024!: 400 {"error":"That password is too common. Choose something less guessable."}
+   contains the username: 400 {"error":"Password must not contain your username"}
+   12+ random: 201 {"user":{"id":16,"username":"p13_mx18z8ha","display_name":"p13_mx18z8ha","bio":"","status_text":"","avatar":nu
+>> T-01.13: PASS (four weak passwords refused, random 12+ accepted)
+
+## T-01.7 Argon2id parameters (criterion 4)
+   register t1_mx18z8ha: 201
+   password_hash: $argon2id$v=19$m=32768,t=3,p=1$FFEEUomtF...
+>> T-01.7: PASS (m=32768 KiB, t=3, p=1)
+
+## T-01.1 MFA setup and confirmation (criteria 1, 2)
+   setup without password: 400 {"error":"Password is incorrect"}
+   setup with password: 200, secret length 32, uri otpauth://totp/Messenger:t1_mx18z8ha?secret=<hidden>&issuer=Messenger&algorithm=SHA1&digits=6&period=30, qr data:image/png;base64,...
+   DB mfa_secret is stored encrypted (not the base32 secret): v1:RKRmqyXHaMz54UjO:tr58...
+   enable with wrong code: 400 {"error":"That code is not valid. Check the time on your phone and try again."}
+   enable with oathtool code (step 59864032): 200, recovery codes: 10, example format xxxx-xxxx-xxxx-xxxx
+   GET /api/me after enable: 200; contains a recovery code or the secret: false
+   DB recovery_codes rows: 10, hash format 64 chars hex, plaintext code found: false
+>> T-01.1: PASS (password needed for setup, wrong code refused, 10 codes shown once, stored hashed, secret encrypted)
+
+## T-01.4 TOTP replay (criterion 3)
+   login with password: 200 {"mfa_required":true,"csrf_token":"3ee2139df16bb4e68af2758face25af975627fb66eb2084d5586dd0f928e5b01"}
+   reuse the code that enabled MFA (step 59864032, now step 59864032): 401 {"error":"Invalid authentication code"}
+
+## T-01.3 pending-MFA session cannot use the API (criterion 3)
+   GET /api/me: 401 blocked
+   GET /api/chats: 401 blocked
+   GET /api/me/sessions: 401 blocked
+   POST /api/chats: 401 blocked
+   PATCH /api/me: 401 blocked
+   GET /api/users/search?q=a: 401 blocked
+   GET /: 401 blocked
+>> T-01.3: PASS (every API call with the pending-MFA session refused)
+   new code at step 59864033: 200 {"user":{"id":17,"username":"t1_mx18z8ha","display_name":"t1_mx18z8ha","bio":"","status_text":"","avatar":null
+   same code again after logout and new password step: 401 {"error":"Invalid authentication code"}
+   code of the previous step 59864032: 401 {"error":"Invalid authentication code"}
+>> T-01.4: PASS (enable code, used login code and older step code all refused)
+   HARNESS: cleared 1 account throttle row(s) for t1_mx18z8ha
+   INFO drift window: code for the NEXT step (59864034) accepted now? yes (+-1 step, 30 s drift, as SECURITY.md says)
+   HARNESS: cleared 0 account throttle row(s) for t1_mx18z8ha
+
+## T-01.6 recovery codes are single use (criterion 2)
+   login with recovery code #1: 200 {"user":{"id":17,"username":"t1_mx18z8ha","display_name":"t1_mx18z8ha","bio":"","status_text":"","avatar":null
+   recovery code #1 again: 401 {"error":"Invalid authentication code"}
+   DB: 1 code(s) marked used
+>> T-01.6: PASS (first use works, second refused; stored as keyed HMAC (see SECURITY.md limitation))
+   HARNESS: cleared 1 account throttle row(s) for t1_mx18z8ha
+
+## T-01.2 disabling MFA needs the password and a fresh code (criterion 1)
+   signed in: 200
+   right code, wrong password: 400 {"error":"Password is incorrect"}
+   right password, wrong code: 400 {"error":"Invalid authentication code"}
+   right password, the code already used to sign in: 400 {"error":"Invalid authentication code"}
+   DB mfa_enabled after the attempts: 1
+>> T-01.2: PASS (signed in first; all three refused, MFA stays on)
+   HARNESS: cleared 1 account throttle row(s) for t1_mx18z8ha
+
+## T-01.14 failed MFA codes count towards the lock (criteria 3, 5)
+   6 wrong codes: 401, 401, 401, 401, 401, 429; valid code while locked: 429 {"error":"Too many failed attempts. Try again later."} [Retry-After 60]; password step while locked: 429
+>> T-01.14: PASS (locked after 5 wrong codes, valid code refused while locked)
+   HARNESS: cleared 1 account throttle row(s) for t1_mx18z8ha
+   HARNESS: cleared 2 IP throttle row(s)
+
+## T-01.8 legacy bcrypt hash is rehashed on login (criterion 4)
+   HARNESS: bob's hash set to bcrypt: $2b$10$...
+   login: 200; hash now $argon2id$v=19$m=32768,t=3,p=1$8...
+>> T-01.8: PASS (bcrypt hash replaced by Argon2id at login)
+
+## T-01.9 lock after 5 failures, exponential back-off, survives restart (criterion 5) - part A
+   6 wrong: 401, 401, 401, 401, 401, 429(RA 60); correct password while locked: 429 {"error":"Too many failed attempts. Try again later."} [Retry-After 60]
+   DB: lock_level 1, locked for 60 s more
+>> T-01.9a: PASS (first lock after 5 failures, about 60 s, correct password refused; restart part pending)
+   HARNESS: cleared 2 IP throttle row(s)
+
+## T-01.10 same response for real and unknown usernames (criterion 5)
+   erin (real): 401, 401, 401, 401, 401, 429; ghost_mx18z8ha (unknown): 401, 401, 401, 401, 401, 429; bodies identical: true
+   INFO after the locks: erin@example.test -> 429; ghost_mx18z8ha@example.test -> 401
+   HARNESS: cleared 1 account throttle row(s) for erin
+   HARNESS: cleared 1 account throttle row(s) for ghost_mx18z8ha
+   HARNESS: cleared 1 IP throttle row(s)
+   timing over 20 requests each (ms): real median 70.1 [62-73], unknown median 70.4 [64-72]
+   HARNESS: dave's, the unknown name's and the IP throttle rows cleared before each timed request
+>> T-01.10: PASS WITH NOTE (status and body identical, median difference -0.3 ms; note: a lock set by username also applies to that account's email (an oracle only if the attacker already has both))
+
+## T-01.12 registration reveals existing accounts (criterion 5, residual)
+   existing username: 400 {"error":"That username is taken"}
+   existing email: 400 {"error":"That email is already registered"}
+>> T-01.12: FINDING (registration says whether a username or email exists, with no rate limit; login itself does not leak)
+   HARNESS: cleared 2 IP throttle row(s)
+
+## T-01.11 per-IP counting and X-Forwarded-For (criterion 5)
+   21 wrong logins, different unknown usernames, no header: first 429 at attempt 21
+   HARNESS: cleared 1 IP throttle row(s)
+   40 wrong logins, a new X-Forwarded-For each time: 429 count 20; IP keys in the DB: 1 (e.g. ::1)
+   carol, 6 wrong logins with rotating X-Forwarded-For: 429, 429, 429, 429, 429, 429 (account lock still holds)
+   HARNESS: cleared 0 account throttle row(s) for carol
+   HARNESS: cleared 1 IP throttle row(s)
+   alice logs in with X-Forwarded-For 203.0.113.66: Devices list shows IP ::1
+   same through Caddy (HTTPS proxy) with X-Forwarded-For 203.0.113.77: Devices list shows IP ::1
+>> T-01.11: PASS (per-IP limit not bypassed)
+   HARNESS: cleared 0 IP throttle row(s)
+
+## Summary
+T-01.13  PASS
+T-01.7   PASS
+T-01.1   PASS
+T-01.3   PASS
+T-01.4   PASS
+T-01.6   PASS
+T-01.2   PASS
+T-01.14  PASS
+T-01.8   PASS
+T-01.9a  PASS
+T-01.10  PASS WITH NOTE
+T-01.12  FINDING
+T-01.11  PASS

@@ -1,0 +1,13 @@
+# HTTPS in front of messenger v2 for the cookie, HSTS and proxy-header tests.
+# The v2 instance behind it (port 3008) runs with TRUST_PROXY=1 and shares the main v2 database with port 3005,
+# which runs without a proxy (TRUST_PROXY unset), as the default deployment does.
+# Caddy's own local CA signs the certificate.
+{
+	skip_install_trust
+	admin off
+}
+
+https://localhost:8444 {
+	tls internal
+	reverse_proxy localhost:3008
+}

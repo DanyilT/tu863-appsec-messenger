@@ -1,0 +1,90 @@
+SEC-02 tests, phase main, messenger v1 a9bb424, 2026-11-27T17:24:22.917Z
+   HARNESS: removed 251 anonymous session rows left by earlier runs (pending-MFA rows kept) and all throttle rows
+
+## T-02.8 session cookie attributes (criterion 6)
+   HTTPS login: 200; Set-Cookie: __Host-sid=<value>; Path=/; Expires=Sat, 28 Nov 2026 05:24:23 GMT; HttpOnly; Secure; SameSite=Strict
+   attributes: {"secure":true,"httpOnly":true,"strict":true,"path":true,"noDomain":true}, Expires in 12.00 h
+   HTTP login: Set-Cookie: sid=<value>; Path=/; Expires=Sat, 28 Nov 2026 05:24:23 GMT; HttpOnly; SameSite=Strict
+>> T-02.8: PASS WITH NOTE (over HTTPS: __Host-sid, Secure, HttpOnly, SameSite=Strict, Path=/, no Domain, 12.00 h; over plain HTTP the cookie is "sid" without Secure (documented, production must use HTTPS))
+
+## T-02.9 X-Forwarded-Proto from the client (criterion 6, related to F-02)
+   plain HTTP + X-Forwarded-Proto: https -> Set-Cookie __Host-sid Secure; HSTS on a plain-HTTP response: max-age=31536000; includeSubDomains
+   through Caddy with X-Forwarded-Proto: http -> Set-Cookie __Host-sid (Caddy replaces the header)
+>> T-02.9: INFO (with direct access the client chooses which cookie mode the app uses (__Host-sid); no direct security gain found, same root cause as F-02)
+
+## T-02.4 new session ID on login, MFA completion and rotation (criterion 2)
+   alice: anonymous sid 5U4wYs_O... -> after login kTKV9rO0...; anonymous row still in DB: false
+   fixation: victim logs in with a planted session cookie; sid changed: true; attacker's planted cookie -> GET /api/me 401
+   MFA user: anonymous TaxdXUbU... -> password step a05dwOcV... -> MFA done pOIjv2Xa...; pending-step cookie afterwards -> GET /api/me 401
+   carol changes her password: 200; sid oPLLfGq-... -> TOryfbmK...; old cookie -> 401; new cookie -> 200
+   (password changed back)
+>> T-02.4: PASS (new ID on login and on the MFA step, planted cookie useless after login, ID rotated on password change (role change: see T-02.6d))
+
+## T-02.11 logout ends the session on the server (criteria 1, 3)
+   logout: 200; replay of the old cookie -> 401; DB row exists: false
+>> T-02.11: PASS (old cookie refused after logout, row deleted)
+
+## T-02.5 Devices list, revoke one, revoke all others (criterion 3)
+   HARNESS: removed alice's earlier test sessions
+   list as A: 2 sessions; fields of the first: id, created_at, last_seen, ip, user_agent, current
+     id d6cd6769d9db55824346ac95 current=false ip=::1 ua="Device-B (test)" created=2026-11-27T17:24:30.694Z last_seen=2026-11-27T17:24:30.694Z
+     id 2ec2928814010d4553be8eb0 current=true ip=::1 ua="Device-A (test)" created=2026-11-27T17:24:30.624Z last_seen=2026-11-27T17:24:30.624Z
+   bob tries to revoke alice's session B: 404 {"error":"Session not found (use sign out for this device)"}; B afterwards: 200
+   A revokes its own session through the list: 404 {"error":"Session not found (use sign out for this device)"}
+   A revokes B: 200; B -> GET /api/me 401; B's socket (connected true) dropped after 1 ms
+   A revokes all others: 200 {"revoked":2}; C -> 401, D -> 401, D's socket dropped after 1 ms; A -> 200
+>> T-02.5: PASS (list has created, last seen, IP, user agent; raw IDs never shown; revoke one and all others work, sockets cut; another user cannot revoke)
+
+## T-02.6 password, MFA, suspension and role changes end other sessions (criterion 4)
+   a) alice changes her password: action 200; other session -> 401; its socket (connected true) dropped after 137 ms
+   b) MFA turned on: action 200; other session -> 401; its socket (connected true) dropped after 6 ms
+   c) MFA turned off: action 200; other session -> 401; its socket dropped after 92 ms
+   d) admin suspends dave: action 200; other session -> 401; its socket (connected true) dropped after 2 ms
+      dave logs in while suspended: 403 {"error":"Account suspended until 11/28/2026, 5:25:30 PM: test T-02.6"}
+   e) admin makes erin a moderator: action 200; other session -> 401; its socket (connected true) dropped after 2 ms
+      (dave unsuspended, erin back to user)
+   f) m2_mwz93z04 has a second login waiting at the MFA step; the owner changes the password (200); the waiting login then sends a valid code -> 200 {"user":{"id":15,"username":"m2_mwz93z04","display_name":"m2_mwz93z04","bio":"","status_text":"","av
+>> T-02.6: PASS WITH NOTE (all five events end the other session and drop its socket within ms; but a login waiting at the MFA step survives a password change and completes afterwards (F-06))
+
+## T-02.7 CSRF token on every state-changing request (criterion 5)
+   no token: 403 {"error":"Invalid or missing CSRF token","code":"csrf"}
+   altered token: 403 {"error":"Invalid or missing CSRF token","code":"csrf"}
+   bob's token with alice's cookie: 403 {"error":"Invalid or missing CSRF token","code":"csrf"}
+   cross-site form POST (Origin evil, form-encoded, no token): 403 {"error":"Invalid or missing CSRF token","code":"csrf"}
+   DELETE without token: 403 {"error":"Invalid or missing CSRF token","code":"csrf"}
+   logout without token: 403 {"error":"Invalid or missing CSRF token","code":"csrf"}
+   token from before login: 403 {"error":"Invalid or missing CSRF token","code":"csrf"}
+   login without token: 403 {"error":"Invalid or missing CSRF token","code":"csrf"}
+   control, correct token: 200
+   INFO token in a form field _csrf: 200
+   cross-origin read of the token: Access-Control-Allow-Origin on GET: none; on preflight: 200 none
+   tokens differ between two sessions of alice: true; bio unchanged by the attacks: true
+>> T-02.7: PASS (all 8 forged or token-less requests refused with 403, no CORS, token per session and changed at login)
+
+## T-02.10 Socket.IO handshake checks Origin (criterion 5)
+   same origin, websocket: connected
+   evil origin, websocket: refused (websocket error)
+   evil origin, polling: refused (xhr poll error)
+   origin "null": refused (websocket error)
+   look-alike origin http://localhost:3001.evil.test: refused (websocket error)
+   no Origin, no Sec-Fetch-Site (non-browser client): connected
+   no Origin, Sec-Fetch-Site: cross-site (polling): refused (xhr poll error)
+   same origin, no cookie: refused (unauthorized)
+>> T-02.10: PASS (foreign, null and look-alike origins refused; no cookie refused; a client without Origin is accepted (non-browser, as documented))
+
+## T-02.12 anonymous session cap per IP can lock others out of the login page (criterion 5, availability)
+   victim IP 192.0.2.10 opens /login: 200; 205 token requests from the same IP: 199 sessions made, first 429 at request 200
+   victim afterwards: GET /login -> 429 {"error":"Too many requests"}; login -> 403 {"error":"Invalid or missing CSRF token","code":"csrf"}
+   HARNESS: removed the 200 flood sessions
+>> T-02.12: FINDING (after 200 token requests from one IP, every visitor from that IP gets 429 on the login page for an hour; with F-02 the attacker can pick the victim's IP, and behind a NAT any user can do it)
+
+## Summary
+T-02.8    PASS WITH NOTE
+T-02.9    INFO
+T-02.4    PASS
+T-02.11   PASS
+T-02.5    PASS
+T-02.6    PASS WITH NOTE
+T-02.7    PASS
+T-02.10   PASS
+T-02.12   FINDING
