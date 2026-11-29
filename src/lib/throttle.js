@@ -39,10 +39,27 @@ function fail(pairs, now = Date.now()) {
   })();
 }
 
+/**
+ * F-16: fixed-window counter (registrations per IP). Counts this attempt and returns { allowed, retryAfter }.
+ * Uses the same table (scope 'ip', key 'register:<ip>', which login never looks up): failures = attempts in the
+ * window, locked_until = end of the window.
+ */
+function hit(scope, key, limit, windowMs, now = Date.now()) {
+  return db.transaction(() => {
+    const r = get.get(scope, key);
+    let count = r && r.locked_until > now ? r.failures : 0;
+    const end = r && r.locked_until > now ? r.locked_until : now + windowMs;
+    if (count >= limit) return { allowed: false, retryAfter: Math.ceil((end - now) / 1000) };
+    count += 1;
+    upsert.run(scope, key, count, 0, end, now);
+    return { allowed: true };
+  })();
+}
+
 /** A fully successful authentication clears the account counters (IP counters only decay). */
 function succeed(accountKey) { db.prepare("DELETE FROM auth_throttle WHERE scope = 'account' AND key = ?").run(accountKey); }
 
 const accountKey = (user, identifier) => (user ? `u:${user.id}` : `n:${String(identifier || '').toLowerCase().slice(0, 120)}`);
 const keysFor = (req, user, identifier) => [['account', accountKey(user, identifier)], ['ip', String(req.ip || 'unknown')]];
 
-module.exports = { check, fail, succeed, keysFor, accountKey, lockMinutes, MAX_LOCK_MIN };
+module.exports = { check, fail, succeed, hit, keysFor, accountKey, lockMinutes, MAX_LOCK_MIN };

@@ -23,7 +23,8 @@ function revokeOne(userId, id, currentSid) {
 function revokeUser(userId, keepSid = null) {
   const rows = db.prepare('SELECT sid FROM sessions WHERE user_id = ? AND sid IS NOT ?').all(userId, keepSid);
   db.prepare('DELETE FROM sessions WHERE user_id = ? AND sid IS NOT ?').run(userId, keepSid);
-  // also remove "pending MFA" sessions that name this user
+  // F-06: also remove logins waiting at the MFA step; they name the user only inside the session data
+  db.prepare("DELETE FROM sessions WHERE user_id IS NULL AND json_extract(sess, '$.pendingMfa.userId') = ? AND sid IS NOT ?").run(userId, keepSid);
   if (keepSid === null) bus.disconnectUser(userId); else bus.disconnectUserExcept(userId, keepSid);
   return rows.length;
 }

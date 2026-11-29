@@ -3,7 +3,8 @@ const users = require('../models/users');
 const password = require('../lib/password');
 const throttle = require('../lib/throttle');
 const { checkSecondFactor, lockedError } = require('../lib/secondFactor');
-const { wrap, bad, str, USERNAME_RE, EMAIL_RE } = require('../lib/util');
+const { wrap, bad, str, USERNAME_RE, EMAIL_RE, HttpError } = require('../lib/util');
+const config = require('../config');
 const bus = require('../sockets/bus');
 const sessions = require('../lib/sessions');
 
@@ -15,11 +16,17 @@ const startSession = (req, res, userId) => sessions.start(req, res, userId);
 const csrf = (req) => ({ csrf_token: req.session.csrf });
 
 router.post('/register', wrap(async (req, res) => {
+  // F-16: no account creation from a signed-in session (it used to switch the session to the new account)
+  if (req.session.userId) throw bad('You are already signed in. Sign out before creating another account.');
   const username = str(req.body.username, 24), display = str(req.body.display_name, 50) || username;
   const email = str(req.body.email, 120).toLowerCase(), pw = typeof req.body.password === 'string' ? req.body.password : '';
   if (!USERNAME_RE.test(username)) throw bad('Username must be 3-24 characters: letters, digits or underscore');
   if (!EMAIL_RE.test(email)) throw bad('Enter a valid email address');
   password.validateNew(pw, { username, email });
+  // F-16, F-03: new accounts per IP per hour, counted before the "taken" checks so they cannot be used to
+  // enumerate usernames or emails at speed. The IP comes from the socket unless TRUST_PROXY is set (F-02).
+  const quota = throttle.hit('ip', `register:${req.ip || 'unknown'}`, config.registerIpPerHour, 3600000);
+  if (!quota.allowed) { res.set('Retry-After', String(quota.retryAfter)); throw new HttpError(429, 'Too many new accounts from this network. Try again later.'); }
   if (users.byUsername.get(username)) throw bad('That username is taken');
   if (users.byEmail.get(email)) throw bad('That email is already registered');
   const first = users.count.get().c === 0;
