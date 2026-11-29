@@ -127,7 +127,7 @@
       if (t.state !== 'new') continue;
       const member = S.cur.members.find((x) => x.id === id);
       const mismatch = S.msgs.filter((m) => m.sender && m.sender.id === id && m._verify === 'rejected' && m._why === 'invalid signature').length;
-      if (!mismatch) { S.trust.set(id, await E2E.pin(S.me.id, member)); continue; }
+      if (!mismatch) { S.trust.set(id, { ...(await E2E.pin(S.me.id, member)), state: 'same' }); continue; } // pinned now
       t.state = 'suspect'; t.mismatch = mismatch; t.keys = [];
       if (!S.keyWarn.includes(member)) S.keyWarn.push(member);
       for (const m of S.msgs) if (m.sender && m.sender.id === id && m._verify === 'verified') { m._verify = 'held'; m._why = 'its sender\'s key does not match their earlier messages: review the key'; m._plain = null; }
@@ -464,6 +464,9 @@
     if (!S.cur || m.chat_id !== S.cur.id) return;
     if (S.msgs.some((x) => x.id === m.id)) return;
     await decryptAll([m], !mine); // live messages from others are also checked against the highest counter seen
+    // F-17: the send response and the socket event can both deliver the same message while the await above runs;
+    // check again, or it is added twice and the replay check then hides both copies as a "repeated counter"
+    if (!S.cur || m.chat_id !== S.cur.id || S.msgs.some((x) => x.id === m.id)) return;
     S.msgs.push(m);
     if (S.cur.mode === 'e2e') applySequence(S.msgs);
     renderMessages(mine ? 'bottom' : 'keep');
