@@ -14,18 +14,18 @@ npm run seed     # creates the schema (if needed) and sample data
 npm start        # http://localhost:3000 (port busy? PORT=3001 npm start)
 ```
 
-Or with Docker (seeds on first start, data kept in a volume):
+Or with Docker (data kept in a volume; demo accounts only with `SEED_DEMO=1`):
 
 ```bash
-docker compose up --build          # http://localhost:3000
-PORT=3001 docker compose up --build   # use another host port
+SESSION_SECRET=$(openssl rand -hex 32) docker compose up --build              # http://localhost:3000, no demo data
+SESSION_SECRET=$(openssl rand -hex 32) SEED_DEMO=1 docker compose up --build  # with the demo accounts below
 ```
 
 Other commands: `npm run migrate` (apply schema only), `node src/db/seed.js --reset` (wipe and re-seed), `npm test`.
 
-Environment variables: `PORT` (3000), `DB_PATH`, `UPLOAD_DIR`, `DATA_DIR`, `SESSION_SECRET` (set this in production), `MESSAGE_KEY` (64 hex chars; the server-side at-rest key for standard chats, TOTP secrets and recovery-code hashes; if unset one is generated in `data/server.key`), `ALLOWED_ORIGINS` (extra Socket.IO origins), `SESSION_IDLE_MS` / `SESSION_ABSOLUTE_MS` (30 min / 12 h), `AUTH_ACCOUNT_LIMIT` / `AUTH_IP_LIMIT` (5 / 20), `UPLOAD_FILES_PER_MINUTE`, `UPLOAD_AVATARS_PER_HOUR`, `UPLOAD_QUOTA_BYTES`, `UPLOAD_MAX_FILES`, `UPLOAD_MAX_PENDING`.
+Environment variables: `PORT` (3000), `DB_PATH`, `UPLOAD_DIR`, `DATA_DIR`, `SESSION_SECRET` (required in production: 32+ random characters), `TRUST_PROXY` (off; set `1` only behind a reverse proxy that overwrites `X-Forwarded-For`), `SEED_DEMO` (`1` seeds demo accounts in the Docker image), `REGISTER_IP_PER_HOUR` (5), `MESSAGE_KEY` (64 hex chars; the server-side at-rest key for standard chats, TOTP secrets and recovery-code hashes; if unset one is generated in `data/server.key`), `ALLOWED_ORIGINS` (extra Socket.IO origins), `SESSION_IDLE_MS` / `SESSION_ABSOLUTE_MS` (30 min / 12 h), `AUTH_ACCOUNT_LIMIT` / `AUTH_IP_LIMIT` (5 / 20), `UPLOAD_FILES_PER_MINUTE`, `UPLOAD_AVATARS_PER_HOUR`, `UPLOAD_QUOTA_BYTES`, `UPLOAD_MAX_FILES`, `UPLOAD_MAX_PENDING`.
 
-**Use HTTPS in production** (terminate TLS at a proxy that sets `X-Forwarded-Proto: https`): the session cookie is then `__Host-sid` with `Secure`, HSTS is sent, and Web Crypto works outside localhost. Over plain HTTP (local development) the cookie is named `sid`, because browsers reject `__Host-` cookies without `Secure`.
+**Use HTTPS in production** (terminate TLS at a proxy that sets `X-Forwarded-Proto: https`, and set `TRUST_PROXY=1`): the session cookie is then `__Host-sid` with `Secure`, HSTS is sent, and Web Crypto works outside localhost. Over plain HTTP (local development) the cookie is named `sid`, because browsers reject `__Host-` cookies without `Secure`.
 
 ## Seeded accounts
 
@@ -59,7 +59,7 @@ Chosen when a chat is created; the mode is shown in the chat header, a banner an
 2. **End-to-end** – done only in the browser with the Web Crypto API.
    - Each user has two key pairs generated in the browser: RSA-OAEP-2048 (wraps message keys) and ECDSA P-256 (signs messages). Public keys are published to the server (changing them needs your password, plus an MFA code if enabled, and is logged and announced to your contacts). Private keys are stored in IndexedDB as **non-extractable** keys.
    - When the keys are created you make a passphrase-protected backup (passphrase ≥ 12 characters, PBKDF2-SHA256 with 600 000 iterations, AES-GCM, versioned and authenticated) to use another browser. Because the stored keys cannot be exported afterwards, the backup is made at creation time.
-   - Every message (direct or group) gets a fresh AES-256-GCM key, wrapped with RSA-OAEP for each current member, and is **signed** over (chat, sender, id, counter, timestamp, ciphertext, wrapped keys). The server verifies the signature and rejects unsigned, forged or replayed messages; receivers verify again and show a 🔏 mark, an "unverified" badge, or hide the message. Attachments are encrypted with the same key and their ciphertext hash is signed.
+   - Every message (direct or group) gets a fresh AES-256-GCM key, wrapped with RSA-OAEP for each current member, and is **signed** over (chat, sender, id, counter, timestamp, ciphertext, wrapped keys). The server verifies the signature and rejects unsigned, forged or replayed messages; receivers verify again against the sender's pinned key and show a 🔏 mark, or hide the message (v2: a message signed with a key you have not accepted is held until you review it). Attachments are encrypted with the same key and their ciphertext hash is signed.
    - Contact keys are pinned on first use. If a contact's keys change, you cannot send to them until you review the new fingerprint / safety number and accept it; marking a contact **verified** after comparing the safety number shows ✔ in the chat info panel.
    - Server-side search, message reporting and moderation are not available (the UI explains this). Search in an E2E chat only covers messages loaded and decrypted in the browser.
 

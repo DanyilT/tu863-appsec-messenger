@@ -2,7 +2,7 @@
 
 This document says how each hardening requirement from `PROMPT-v1.txt` is implemented, where the code lives, how it is tested, and which parts are **not** fully met. Tests are in `tests/sec0N.test.js` (plus `tests/e2e-client.test.js`, which runs the real browser crypto module against the real server). Run everything with `npm test`.
 
-Deployment assumptions: serve the app over HTTPS behind a proxy that sets `X-Forwarded-Proto` (the app trusts one proxy hop), set a strong `SESSION_SECRET` and keep `data/server.key` (or `MESSAGE_KEY`) safe — it protects TOTP secrets, standard-chat messages and recovery-code hashes.
+Deployment assumptions: serve the app over HTTPS behind a proxy that overwrites `X-Forwarded-For` and sets `X-Forwarded-Proto`, and set `TRUST_PROXY=1` only then (v2: proxy headers are ignored by default); set a strong `SESSION_SECRET` (v2: production refuses to start without one) and keep `data/server.key` (or `MESSAGE_KEY`) safe — it protects TOTP secrets, standard-chat messages and recovery-code hashes.
 
 ---
 
@@ -116,8 +116,8 @@ Deployment assumptions: serve the app over HTTPS behind a proxy that sets `X-For
 - `public/js/e2e.js` — all crypto, in the browser. Keys: RSA-OAEP-2048 (wraps the per-message AES-256-GCM key) and ECDSA P-256 (signs). At creation the keys are generated extractable *in memory*, exported into the backup, published, and then re-imported with `extractable: false` into IndexedDB (`E2E.install`); `exportKey` on a stored key throws (tested in Node and verified in a real browser). Legacy (v0) key records are ignored.
 - Signature (`E2E.seal` / `canonical()`, mirrored by `src/lib/keys.js canonical()`): ECDSA-SHA256 over `JSON(["messenger-e2e-v2", kind, chatId, senderId, msgId, counter, ts, iv, ct, [[userId, wrappedKey]…sorted]])`. `kind` is `msg` (msgId 0) or `edit` (msgId = edited message), so an edit cannot be replayed as a new message or applied to another message. Attachment ciphertext hashes (`h`, SHA-256) are inside the encrypted-and-signed content; `E2E.decryptFile` refuses a blob whose hash differs.
 - Server (`src/lib/e2eMessage.js checkSigned`, used by `POST /api/chats/:id/messages` and `PATCH /api/messages/:id`): requires `counter` > the sender's highest counter in that chat (deleted messages keep theirs; a unique index backs this up), a timestamp within ±10 min, every current member in `keys`, and a valid signature under the sender's published signing key. Unsigned, forged, tampered, cross-chat and replayed requests are refused (`tests/sec04.test.js`).
-- Receivers (`public/js/chat.js processMsg / applySequence`): verify with the sender's key; `rejected` (invalid signature, repeated or backwards counter, live replay against the per-sender high-water mark in IndexedDB `seen`) → the content is not decrypted or shown; `unverified` (unsigned, key unavailable, or sender's key changed since pinned) → shown with a "⚠ unverified" badge; `verified` → 🔏.
-- Pinning (`E2E.pin / acceptKey / markVerified`, UI `public/js/e2e-ui.js review`): the SHA-256 fingerprint of both public keys is pinned in IndexedDB on first sight. If it later differs, `send()` opens the review dialog (old and new fingerprint, 60-digit safety number identical on both sides) and aborts unless the new key is accepted; the "verified" mark is set only after the user confirms the safety number and is cleared when the key changes.
+- Receivers (`public/js/chat.js processMsg / applySequence`, `E2E.verifyTrusted`), as changed in v2 (F-11): verify against the keys this browser pinned or accepted, never only against the key the server serves now. `verified` (pinned key, or an earlier accepted key for a message signed before it was replaced) → 🔏; `held` (signed with a served key the user has not accepted, or no key at all) → hidden until the key is reviewed; `rejected` (invalid or missing signature, repeated or backwards counter among verified messages, live replay against the per-sender high-water mark in IndexedDB `seen`) → hidden. Content is decrypted only for `verified` messages.
+- Pinning (`E2E.pin / acceptKey / markVerified`, UI `public/js/e2e-ui.js review`): the public keys and their SHA-256 fingerprint are pinned in IndexedDB on first sight (v2: the keys themselves, and every earlier accepted key with the time it was replaced). v2: a first-sight key that earlier messages in the chat do not match is not pinned silently; the user must review it (new browser after a server key swap). If it later differs, `send()` opens the review dialog (old and new fingerprint, 60-digit safety number identical on both sides) and aborts unless the new key is accepted; the "verified" mark is set only after the user confirms the safety number and is cleared when the key changes.
 - `PUT /api/me/key` (`src/routes/me.js`): validates both keys (RSA ≥2048 bit, EC P-256 on-curve), calls `reauth()` (password, plus TOTP/recovery code when MFA is on), writes `key_events` (old/new fingerprint, IP, time) and, for a *change*, inserts a `notifications` row for every contact and chat peer and emits `notification`/`user:key` sockets. Clients show these on load (`/api/me/notifications`).
 - Backup (`E2E.makeBackup / readBackup`): passphrase ≥12 characters, PBKDF2-SHA256 with 600 000 iterations, AES-256-GCM, format `{app, v:2, kdf, cipher, data}` with the whole header as AES-GCM additional data (so downgrading iterations, swapping salt/IV or the version fails authentication); `readBackup` also refuses weaker parameters.
 
@@ -127,7 +127,7 @@ Deployment assumptions: serve the app over HTTPS behind a proxy that sets `X-For
 - Pins and "verified" marks live in IndexedDB of one browser; a new browser starts trust-on-first-use again. Pins from v0 (spaced fingerprints) never match, so after upgrading every contact shows "key changed" once — deliberately safe.
 - The counter is per sender per chat: it stops replay, duplication and reordering of one sender's messages, but the server can still *drop* a message or reorder messages between different senders (no hash chain / gap detection). Reply targets, reactions, pins and receipts are not signed.
 - The timestamp is sender-claimed (the server only checks ±10 min).
-- Old messages signed with a sender's previous key show as "unverified" (only the current key is known).
+- v2: old messages signed with a sender's previous key verify against that key if this browser accepted it before; in a new browser (no history) they fail and the new key must be reviewed. A server holding a stolen *old* private key could still backdate a message's signed timestamp to before the key was replaced.
 - Single key pair per account shared across devices through the backup; no forward secrecy or per-device keys. Members added to a group later cannot read older messages; e2e messages with attachments cannot be edited.
 - PBKDF2 (allowed by the criterion) is used instead of Argon2id-WASM. The safety-number format is custom, not Signal-compatible.
 
@@ -163,4 +163,29 @@ Deployment assumptions: serve the app over HTTPS behind a proxy that sets `X-For
 ## Operational notes
 
 - New tables/columns come from migrations `schema_v2.sql` … `schema_v5.sql`; an existing v0 database is upgraded automatically on start (verified with a v0 Docker volume: bcrypt logins keep working and are rehashed). All sessions are cleared by the v3 migration.
-- Seed passwords are `Messenger-Demo-2026` (they must satisfy the new policy). **Change or remove the seed data before exposing an instance.**
+- Seed passwords are `Messenger-Demo-2026` (they must satisfy the new policy). v2: the Docker image seeds only with `SEED_DEMO=1`, and the login page shows the demo password only in demo mode (F-04).
+
+---
+
+## v2: changes after independent verification
+
+v1 was tested independently (scripted black-box tests, manual tests in Burp Suite, SAST and DAST). The table lists each confirmed finding and what v2 changes. Regression tests: `tests/v2-regression.test.js`.
+
+| Finding | Problem in v1 | Change in v2 |
+|---|---|---|
+| F-11 | Receivers verified signatures against the key the server serves now, so a server that swapped a user's keys got its forged messages shown and the genuine ones hidden | Verify against pinned and accepted keys; messages signed with an unaccepted key are held; a first-sight key that contradicts the chat history must be reviewed (`public/js/e2e.js`, `chat.js`, `e2e-ui.js`) |
+| F-10 | A message that failed its signature check still took part in the replay/reorder check and could hide a genuine one | Only verified messages take part (`chat.js applySequence`) |
+| F-09 | Chat info panel showed "No keys yet" for everyone | `E2E.fingerprint(m)` (`chat.js`) |
+| F-12 | Upload limits were checked before `await` and written after it, so parallel requests all passed | Check and reserve in one synchronous step, release after the rows are written (`src/lib/uploads.js`) |
+| F-02 | `trust proxy 1` with no proxy: clients forged `X-Forwarded-For` to dodge the per-IP lock and fake their IP in the device list, and `X-Forwarded-Proto` to claim HTTPS | `TRUST_PROXY` setting, off by default; HTTPS detection uses `req.secure` only (`src/config.js`, `src/app.js`, `src/lib/http.js`) |
+| F-16, F-03 | Unlimited registration, also while signed in; taken usernames and emails can be tested at speed | 5 new accounts per IP per hour, counted before the "taken" checks; refused while signed in (`src/routes/auth.js`, `src/lib/throttle.js`). Email existence is still revealed (needs email verification) |
+| F-05 | Anonymous sessions were stored and capped at 200 per IP per hour, so one client could lock everyone behind an IP out of the login page | No stored session before sign-in: signed double-submit CSRF cookie for anonymous visitors (`src/middleware/csrf.js`) |
+| F-06 | A login waiting at the MFA step survived a password change | `revokeUser()` also deletes pending-MFA sessions naming the user (`src/lib/sessions.js`) |
+| F-14 | AES-GCM tag length not checked; Node 22 accepts 4-byte tags | `authTagLength: 16` and a 16-byte check (`src/lib/crypto.js`) |
+| F-15 | Password forms had no `method`, so a submit before the script loaded put the password in the URL | `method="post" action="/nojs"`, which does nothing (`views/*.ejs`, `src/app.js`) |
+| F-04 | The Docker image seeded admin and users with the published password on every new volume | Seed only with `SEED_DEMO=1`; demo hint hidden in production |
+| F-13 | Container ran as root | `USER node` |
+| F-01 | `.gitignore` `data/` also ignored `src/data/`, so a clean clone had no password list and crashed | Anchored patterns; the list is committed |
+| — | Placeholder session secret accepted in production | Production refuses a missing, placeholder or short `SESSION_SECRET`; compose requires it |
+
+Not changed (accepted, documented): F-07 (25 routes rely on `requireAuth` and per-handler scoping instead of the policy module; no exploit found) and F-08 (blocking does not cover groups both users are already in).
