@@ -85,26 +85,46 @@ function removeFile(kind, name) { if (name) fs.unlink(path.join(dirs[kind], path
 // ---- per-user limits ----
 const recent = (uid, kind, ms) => db.prepare('SELECT COUNT(*) c FROM upload_events WHERE user_id = ? AND kind = ? AND created_at > ?').get(uid, kind, Date.now() - ms).c;
 const logEvent = (uid, kind, bytes) => db.prepare('INSERT INTO upload_events (user_id, kind, bytes, created_at) VALUES (?,?,?,?)').run(uid, kind, bytes, Date.now());
+// F-12: uploads in progress are reserved before the first await (image re-encoding) and released only after their
+// rows are written. Check and reservation are one synchronous step, so parallel requests from one user see each
+// other and cannot all pass on the same old counts. The reservation is per process: run one app process per database.
+const inflight = new Map(); // userId -> { files, bytes, avatars }
+const held = (uid) => inflight.get(uid) || { files: 0, bytes: 0, avatars: 0 };
+function reserve(uid, d) {
+  const add = (sign) => { const h = held(uid); const n = { files: h.files + sign * (d.files || 0), bytes: h.bytes + sign * (d.bytes || 0), avatars: h.avatars + sign * (d.avatars || 0) }; if (n.files || n.bytes || n.avatars) inflight.set(uid, n); else inflight.delete(uid); };
+  add(1);
+  let released = false;
+  return () => { if (!released) { released = true; add(-1); } };
+}
+/** Checks every per-user limit, counting uploads still in progress, and reserves this one. Returns release(). */
 function checkFileLimits(uid, incoming, count) {
-  if (recent(uid, 'file', 60000) + count > config.uploadFilesPerMinute) throw reject('Too many uploads. Slow down and try again in a minute.', 429);
+  const h = held(uid);
+  if (recent(uid, 'file', 60000) + h.files + count > config.uploadFilesPerMinute) throw reject('Too many uploads. Slow down and try again in a minute.', 429);
   const t = db.prepare('SELECT COUNT(*) n, COALESCE(SUM(size),0) bytes, COALESCE(SUM(message_id IS NULL),0) pending FROM attachments WHERE uploader_id = ?').get(uid);
-  if (t.pending + count > config.uploadMaxPending) throw reject('Too many unsent attachments. Send or remove them first.', 429);
-  if (t.n + count > config.uploadMaxFiles) throw reject('Upload limit reached for your account', 413);
-  if (t.bytes + incoming > config.uploadQuotaBytes) throw reject('Your upload storage quota is full', 413);
+  if (t.pending + h.files + count > config.uploadMaxPending) throw reject('Too many unsent attachments. Send or remove them first.', 429);
+  if (t.n + h.files + count > config.uploadMaxFiles) throw reject('Upload limit reached for your account', 413);
+  if (t.bytes + h.bytes + incoming > config.uploadQuotaBytes) throw reject('Your upload storage quota is full', 413);
+  return reserve(uid, { files: count, bytes: incoming });
 }
 
 async function saveAvatar(userId, file) {
-  if (recent(userId, 'avatar', 3600000) >= config.uploadAvatarsPerHour) throw reject('Too many picture changes. Try again later.', 429);
-  const { kind } = classify(file.buffer);
-  if (kind !== 'image') throw reject('The picture must be a PNG, JPEG, GIF or WebP image');
-  const out = await avatarImage(file.buffer);
-  logEvent(userId, 'avatar', out.length);
-  return writeFile('avatars', out, '.webp');
+  if (recent(userId, 'avatar', 3600000) + held(userId).avatars >= config.uploadAvatarsPerHour) throw reject('Too many picture changes. Try again later.', 429);
+  const release = reserve(userId, { avatars: 1 });
+  try {
+    const { kind } = classify(file.buffer);
+    if (kind !== 'image') throw reject('The picture must be a PNG, JPEG, GIF or WebP image');
+    const out = await avatarImage(file.buffer);
+    logEvent(userId, 'avatar', out.length);
+    return writeFile('avatars', out, '.webp');
+  } finally { release(); }
 }
 
 async function saveAttachments(userId, chat, list) {
   const total = list.reduce((n, f) => n + f.size, 0);
-  checkFileLimits(userId, total, list.length);
+  const release = checkFileLimits(userId, total, list.length);
+  try { return await storeAttachments(userId, chat, list); } finally { release(); }
+}
+async function storeAttachments(userId, chat, list) {
   const prepared = [];
   for (const f of list) {
     let name = Buffer.from(f.originalname, 'latin1').toString('utf8').replace(/[\u0000-\u001f\u007f/\\"<>]/g, '_').slice(0, 200) || 'file';
